@@ -1234,3 +1234,22 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - El proxy del frontend solo reenvía las rutas nuevas que están en la lista blanca de `destinos.ts`.
 
 **Consecuencias.** Un rechazo individual no se puede revisar, solo su resumen y una muestra. El historial se borra con el video, como el resto de datos derivados.
+
+---
+
+## D-078. Exportación de candidatos aceptados a MP4
+
+**Fecha:** Etapa de exportación, aprobada por el usuario.
+**Estado:** Implementada en backend y frontend. Migración 0009. Probada con FFmpeg y FFprobe reales y por la interfaz.
+
+**Decisión.**
+- Solo se exportan candidatos propuestos y aceptados. Un lote con un candidato no aceptado no crea ninguna exportación.
+- Cada exportación es un trabajo de la cola (`exportar_candidato`), con su fila en `exportaciones`. Guarda el candidato, la generación, el video, el formato y el intervalo copiado del candidato.
+- Formatos: `original` (resolución y FPS de la fuente, H.264 CRF 18, AAC 192 kbps) y `vertical_9_16` (1080x1920; el video entra completo, centrado, sobre un fondo del mismo video escalado y desenfocado).
+- El recorte usa `-ss` antes de `-i` con re-codificación, para que el inicio sea exacto a fotograma y no al keyframe.
+- Los clips se guardan en `data/exportaciones/<proyecto>/<video>/<generacion>/<candidato>-<formato>.mp4`, dentro del proyecto y fuera de `%TEMP%`. Se escriben en un `.tmp` y se renombran al final.
+- Cada archivo se verifica con FFprobe antes de confirmarse: duración con tolerancia de 0,25 s, resolución esperada, FPS igual al de la fuente (±0,05) y códec H.264. Si algo no cuadra, el archivo se borra y la exportación queda fallida con el motivo.
+- Una exportación activa o completada es única por candidato y formato: un índice único parcial lo garantiza en la base. Pedir lo mismo devuelve la existente. Las fallidas y canceladas no bloquean un reintento y quedan como historial.
+- El video original solo se lee. Eliminar un video borra sus clips, y no se permite si hay una exportación en curso.
+
+**Consecuencias.** Medido: el original de 23 s pesa 7,8 MB (unos 2,7 Mbps) y el vertical de 30 s pesa 20 MB (unos 5,3 Mbps). Una exportación vertical de un 720p agranda la imagen a 1080 de ancho. No hay exportación de texto de publicación ni un ZIP con varios clips.

@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { EstadoBackend } from "@/components/EstadoBackend";
+import {
+  IconoClip,
+  IconoContinuar,
+  IconoEstrella,
+  IconoImportar,
+  IconoOnda,
+  IconoProyectos,
+} from "@/components/Iconos";
 import { cargarResumenInicio } from "@/lib/api/inicio";
 import {
   calcularMetricas,
@@ -49,33 +57,63 @@ export function PanelInicio() {
   }, []);
 
   const metricas = resumen !== null ? calcularMetricas(resumen) : null;
+  const recientes = resumen !== null ? proyectosRecientes(resumen.proyectos) : [];
+  const ultimo = recientes[0] ?? null;
 
   return (
     <>
-      <section className="hero" aria-labelledby="titulo-inicio">
-        <div className="hero-texto">
-          <p className="hero-etiqueta">Análisis local de video</p>
+      <section className="cabecera-inicio" aria-labelledby="titulo-inicio">
+        <div className="cabecera-inicio-texto">
           <h1 id="titulo-inicio">Convierte videos largos en clips extraordinarios.</h1>
-          <p className="hero-descripcion">
+          <p className="texto-secundario">
             Analiza tus videos, encuentra los mejores momentos y prepara clips listos para publicar.
-            Todo el procesamiento ocurre en tu equipo.
           </p>
-          <div className="hero-acciones">
-            <Link className="boton hero-principal" href="/proyectos">
-              Nuevo análisis
-            </Link>
-            <Link className="boton secundario" href="/proyectos">
-              Ver proyectos
-            </Link>
-          </div>
+        </div>
+        <div className="hero-acciones">
+          <Link className="boton hero-principal" href="/proyectos">
+            <IconoImportar />
+            Nuevo análisis
+          </Link>
+          <Link className="boton secundario" href="/proyectos">
+            Ver proyectos
+          </Link>
         </div>
       </section>
 
+      {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
+
+      {resumen !== null && ultimo !== null && <ContinuarTrabajo item={ultimo} />}
+
+      <section aria-labelledby="titulo-recientes" className="bloque">
+        <h2 id="titulo-recientes" className="titulo-seccion">Proyectos recientes</h2>
+        {resumen === null && error === null && <p className="texto-secundario">Cargando…</p>}
+        {resumen !== null && resumen.proyectos.length === 0 && (
+          <section className="vacio" aria-live="polite">
+            <h3>Todavía no hay proyectos</h3>
+            <p className="texto-secundario">
+              Cree un proyecto, importe su primer video y ClipperAI le mostrará aquí el avance.
+            </p>
+            <Link className="boton" href="/proyectos">Crear el primer proyecto</Link>
+          </section>
+        )}
+        {resumen !== null && recientes.length > 0 && (
+          <ul className="lista-actividad">
+            {recientes.slice(0, 5).map((item) => (
+              <FilaActividad key={item.proyecto.id} item={item} />
+            ))}
+          </ul>
+        )}
+        {resumen !== null && recientes.length > 5 && (
+          <p className="texto-secundario">
+            <Link href="/proyectos">Ver todos los proyectos</Link>
+          </p>
+        )}
+      </section>
+
       <section aria-labelledby="titulo-actividad-cifras" className="bloque">
-        <h2 id="titulo-actividad-cifras" className="titulo-seccion">Resumen de actividad</h2>
-        {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
+        <h2 id="titulo-actividad-cifras" className="titulo-seccion">Resumen</h2>
         <div className="metricas">
-          <Metrica titulo="Proyectos" icono={IconoCarpeta} valor={valor(metricas, (m) => String(m.proyectos))} />
+          <Metrica titulo="Proyectos" icono={IconoProyectos} valor={valor(metricas, (m) => String(m.proyectos))} />
           <Metrica
             titulo="Videos analizados"
             icono={IconoOnda}
@@ -87,12 +125,7 @@ export function PanelInicio() {
             valor={valor(metricas, (m) => (m.candidatos === null ? "No disponible" : String(m.candidatos)))}
             nota="Última generación de cada perfil de cada video"
           />
-          <Metrica
-            titulo="Clips exportados"
-            icono={IconoClip}
-            valor="—"
-            nota="La exportación todavía no está disponible"
-          />
+          <Metrica titulo="Clips exportados" icono={IconoClip} valor="—" nota="La exportación todavía no tiene resumen" />
         </div>
         {metricas !== null && metricas.incompletas && (
           <p className="texto-secundario" role="status">
@@ -133,45 +166,45 @@ export function PanelInicio() {
             numero={4}
             titulo="Exportar clips"
             descripcion="Genere los archivos MP4 de los clips aceptados."
-            href={null}
-            aviso="Próximamente."
+            href={primeraExportacion(resumen)}
+            textoEnlace="Abrir exportación"
+            aviso="Disponible cuando un video tenga candidatos aceptados."
             icono={IconoClip}
           />
         </ol>
-      </section>
-
-      <section aria-labelledby="titulo-recientes" className="bloque">
-        <h2 id="titulo-recientes" className="titulo-seccion">Actividad reciente</h2>
-        {resumen === null && error === null && <p className="texto-secundario">Cargando…</p>}
-        {resumen !== null && resumen.proyectos.length === 0 && (
-          <section className="vacio" aria-live="polite">
-            <h3>Todavía no hay proyectos</h3>
-            <p className="texto-secundario">
-              Cree un proyecto, importe su primer video y ClipperAI le mostrará aquí el avance.
-            </p>
-            <Link className="boton" href="/proyectos">Crear el primer proyecto</Link>
-          </section>
-        )}
-        {resumen !== null && resumen.proyectos.length > 0 && (
-          <ul className="lista-actividad">
-            {proyectosRecientes(resumen.proyectos)
-              .slice(0, 5)
-              .map((item) => (
-                <FilaActividad key={item.proyecto.id} item={item} />
-              ))}
-          </ul>
-        )}
-        {resumen !== null && resumen.proyectos.length > 5 && (
-          <p className="texto-secundario">
-            <Link href="/proyectos">Ver todos los proyectos</Link>
-          </p>
-        )}
       </section>
 
       <section className="bloque">
         <EstadoBackend />
       </section>
     </>
+  );
+}
+
+function ContinuarTrabajo({ item }: { item: ResumenProyecto }) {
+  const revision = primeraRevisionDe(item);
+  return (
+    <section className="continuar" aria-labelledby="titulo-continuar">
+      <div className="continuar-texto">
+        <span className="continuar-etiqueta">Continuar trabajando</span>
+        <h2 id="titulo-continuar">{item.proyecto.nombre}</h2>
+        <span className="texto-secundario">
+          <span className={`insignia ${CLASE_ESTADO[item.estado]}`}>{ETIQUETA_ESTADO[item.estado]}</span>{" "}
+          {item.candidatos === null ? "Candidatos: no disponible" : `${item.candidatos} candidatos propuestos`}
+        </span>
+      </div>
+      <div className="fila-acciones">
+        {revision !== null && (
+          <Link className="boton" href={revision}>
+            Revisar candidatos
+          </Link>
+        )}
+        <Link className={`boton ${revision === null ? "" : "secundario"}`.trim()} href={`/proyectos/${item.proyecto.id}`}>
+          Abrir proyecto
+          <IconoContinuar />
+        </Link>
+      </div>
+    </section>
   );
 }
 
@@ -183,9 +216,31 @@ function valor(metricas: Metricas | null, formato: (m: Metricas) => string): str
 function primeraRevision(resumen: ResumenInicio | null): string | null {
   if (resumen === null) return null;
   for (const item of proyectosRecientes(resumen.proyectos)) {
+    const enlace = primeraRevisionDe(item);
+    if (enlace !== null) return enlace;
+  }
+  return null;
+}
+
+function primeraRevisionDe(item: ResumenProyecto): string | null {
+  for (const video of item.videos ?? []) {
+    if (video.generacionRevisable !== null) {
+      return `/proyectos/${item.proyecto.id}/videos/${video.video.id}/revision`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Enlace a la exportación del video más reciente con candidatos propuestos. Se usa la misma condición que la
+ * revisión: la exportación solo tiene sentido cuando hay candidatos que aceptar.
+ */
+function primeraExportacion(resumen: ResumenInicio | null): string | null {
+  if (resumen === null) return null;
+  for (const item of proyectosRecientes(resumen.proyectos)) {
     for (const video of item.videos ?? []) {
       if (video.generacionRevisable !== null) {
-        return `/proyectos/${item.proyecto.id}/videos/${video.video.id}/revision`;
+        return `/proyectos/${item.proyecto.id}/videos/${video.video.id}/exportacion`;
       }
     }
   }
@@ -203,9 +258,12 @@ function Metrica({
   nota?: string;
   icono: () => ReactNode;
 }) {
+  const Icono = icono;
   return (
     <article className="metrica">
-      <span className="metrica-icono">{icono()}</span>
+      <span className="metrica-icono">
+        <Icono />
+      </span>
       <span className="metrica-titulo">{titulo}</span>
       <span className="metrica-valor">{valor}</span>
       {nota !== undefined && <span className="metrica-nota">{nota}</span>}
@@ -230,9 +288,12 @@ function Paso({
   aviso?: string;
   icono: () => ReactNode;
 }) {
+  const Icono = icono;
   return (
     <li className="paso">
-      <span className="paso-icono">{icono()}</span>
+      <span className="paso-icono">
+        <Icono />
+      </span>
       <span className="paso-numero">Paso {numero}</span>
       <span className="paso-titulo">{titulo}</span>
       <span className="texto-secundario">{descripcion}</span>
@@ -263,24 +324,12 @@ function FilaActividad({ item }: { item: ResumenProyecto }) {
         {candidatos === null ? "Candidatos: no disponible" : `${candidatos} candidatos`}
       </span>
       <Link className="boton secundario pequeno" href={`/proyectos/${proyecto.id}`}>
-        Continuar
+        <IconoProyectos />
+        Abrir
       </Link>
     </li>
   );
 }
-
-/* Iconos de trazo, sin dependencias. Son decorativos: el texto ya describe cada elemento. */
-const SVG = (cuerpo: ReactNode) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    {cuerpo}
-  </svg>
-);
-const IconoCarpeta = () => SVG(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />);
-const IconoOnda = () => SVG(<path d="M3 12h2l2-6 3 12 3-9 2 5 2-2h4" />);
-const IconoEstrella = () => SVG(<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" />);
-const IconoClip = () => SVG(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" /></>);
-const IconoImportar = () => SVG(<><path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 19h14" /></>);
 
 function mensajeDe(error: unknown): string {
   return error instanceof Error ? error.message : "No se pudo cargar el resumen.";

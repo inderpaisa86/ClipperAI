@@ -529,3 +529,20 @@ def candidatos(
     if repository.obtener_generacion(conexion, generacion_id) is None:
         raise NoEncontrado("La generación no existe.")
     return [candidato_a_dict(fila) for fila in repository.listar_candidatos(conexion, generacion_id, origen)]
+
+def candidato_para_exportacion(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
+    """Datos de un candidato aceptado, listos para exportar. Lanza Conflicto si no está aceptado (D-078)."""
+    fila = repository.obtener_candidato(conexion, candidato_id)
+    if fila is None:
+        raise NoEncontrado("El candidato no existe.")
+    if fila["origen"] != "propuesto":
+        raise Conflicto("Solo se exportan candidatos propuestos.")
+    if fila["estado_revision"] != "aceptado":
+        raise Conflicto("Solo se exportan candidatos aceptados.")
+    return {
+        "candidato_id": fila["id"],
+        "video_id": fila["video_id"],
+        "generacion_id": fila["generacion_id"],
+        "inicio_ms": fila["inicio_ms"],
+        "fin_ms": fila["fin_ms"],
+    }

@@ -76,3 +76,23 @@ Esto invalida lo que en el informe de flujo de revisión (sección 11) figura co
 2. Probar el estado vacío y el de error en un entorno sin datos.
 3. Decidir qué hacer con las decisiones no reconocidas de la copia de validación.
 4. Cuando exista exportación o un flujo de análisis en la interfaz, enlazar los pasos 2 y 4 y las tarjetas correspondientes.
+
+## 8. Actualización: distinción entre comprobado y pendiente
+
+Sustituye a la sección 6 en lo que respecta a las decisiones de revisión. Las siete decisiones de la copia de validación (candidatos 26 a 32) son revisiones humanas del usuario, confirmadas por él. Véase `informe_flujo_revision.md`, sección 11.6. No se modificó ningún registro.
+
+**Comprobado**
+- Implementación de Inicio.
+- Typecheck, lint y build.
+- Lógica de cálculo de métricas, con comprobaciones en Node.
+- Navegación de enlaces (botón "Abrir revisión" lleva a la revisión de Warzone; Proyectos sin cambios).
+- Carga de la página sin errores de consola.
+- Datos de métricas contrastados con la API: 1 proyecto, 1 de 1 video analizado, 17 candidatos.
+
+**Pendiente**
+- Verificación visual de las cifras en pantalla. La herramienta del navegador no permite leer el texto de las tarjetas.
+- Evaluación visual completa del diseño.
+- Estado vacío (sin proyectos).
+- Estado de error (una consulta falla).
+
+No se modificó el dashboard porque no hay defectos reproducibles.

@@ -121,3 +121,33 @@ export type Analisis = {
   creado: string;
   actualizado: string;
 };
+
+export type FormatoExportacion = "original" | "vertical_9_16";
+
+export type EstadoExportacion = "en_cola" | "procesando" | "completado" | "fallido" | "cancelado";
+
+export type Exportacion = {
+  id: number;
+  candidato_id: number;
+  generacion_id: number;
+  video_id: number;
+  proyecto_id: number;
+  trabajo_id: number | null;
+  formato: FormatoExportacion;
+  inicio_ms: number;
+  fin_ms: number;
+  estado: EstadoExportacion;
+  progreso: number;
+  error: string | null;
+  archivo_disponible: boolean;
+  archivo_bytes: number | null;
+  archivo_sha256: string | null;
+  ancho: number | null;
+  alto: number | null;
+  fps: number | null;
+  duracion_ms: number | null;
+  creado: string;
+  actualizado: string;
+  /** Solo en la respuesta de una petición: true si ya existía una exportación activa o completada. */
+  existente?: boolean;
+};

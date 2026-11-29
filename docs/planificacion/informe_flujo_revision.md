@@ -204,3 +204,23 @@ Ninguno reproducido. Quedan dos observaciones no resueltas:
 ### 11.5 Estado de la etapa
 
 **Parcialmente validada.** Persistencia, aceptar, descartar, comentarios e historial en la API están verificados. Faltan el reproductor, el historial visual, el atajo de teclado, la revisión consecutiva y el diseño completo. No se ha aplicado ningún cambio de código en esta sesión.
+
+### 11.6 Decisiones humanas registradas en la copia de validación (corrección)
+
+La sección 11.2 y el informe del Inicio mencionaban decisiones "no reconocidas". Confirmado por el usuario: las siete decisiones siguientes son revisiones humanas del propio usuario. El historial es inmutable y no se modificó ningún registro.
+
+| Candidato | Generación | Inicio | Decisión | Comentario |
+|---|---|---|---|---|
+| 26 | 2 (automatico) | 6:27 | Aceptado | Sí: "Momento claro, se entiende la acción" |
+| 27 | 2 (automatico) | 31:10 | Descartado | Sí: "Solo hay una accion, poco aprovechable" |
+| 28 | 2 (automatico) | 8:54 | Aceptado | No |
+| 29 | 2 (automatico) | 1:09 | Aceptado | No |
+| 30 | 2 (automatico) | 10:09 | Aceptado | No |
+| 31 | 2 (automatico) | 26:56 | Descartado | No |
+| 32 | 2 (automatico) | 25:34 | Aceptado | No |
+
+Las siete son revisiones humanas confirmadas. Pueden usarse como etiquetas para evaluar el scoring. No se investigó su autoría.
+
+Cómo se registraron: las decisiones 26 y 27 se hicieron desde el navegador de esta sesión. Las cinco siguientes (28 a 32) las registró el usuario; el medio exacto no se ha investigado.
+
+Consecuencias para esta sección: 11.2 sigue siendo válido en lo que dice, pero "Estado de la etapa" debe leerse con estas siete decisiones incluidas.

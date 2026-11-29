@@ -83,6 +83,9 @@ export function DetalleVideo({ video, onEliminar }: Props) {
         <Link className="boton" href={`/proyectos/${video.proyecto_id}/videos/${video.id}/revision`}>
           Revisar candidatos
         </Link>
+        <Link className="boton secundario" href={`/proyectos/${video.proyecto_id}/videos/${video.id}/exportacion`}>
+          Exportar clips
+        </Link>
         <button className="boton peligro" type="button" onClick={confirmarEliminacion}>
           Eliminar registro
         </button>
