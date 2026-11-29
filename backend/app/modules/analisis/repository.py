@@ -5,7 +5,8 @@ from collections.abc import Iterable
 from typing import Any
 
 COLUMNAS_ANALISIS = (
-    "id, video_id, analizador, version_analizador, estado, error, creado, actualizado"
+    "id, video_id, analizador, version_analizador, estado, error, creado, actualizado, "
+    "parametros_hash, implementacion_sha256"
 )
 
 
@@ -186,13 +187,41 @@ def guardar_trazabilidad(
     analisis_id: int,
     parametros_json: str | None,
     parametros_hash: str | None,
+    implementacion_sha256: str | None,
 ) -> int:
-    """Registra la configuración de una ejecución y limpia las métricas de la anterior."""
+    """Registra la configuración y la implementación de una ejecución y limpia las métricas de la anterior."""
     cursor = conexion.execute(
-        "UPDATE analisis SET parametros_json = ?, parametros_hash = ?, metricas_json = NULL WHERE id = ?",
-        (parametros_json, parametros_hash, analisis_id),
+        "UPDATE analisis SET parametros_json = ?, parametros_hash = ?, implementacion_sha256 = ?, "
+        "metricas_json = NULL WHERE id = ?",
+        (parametros_json, parametros_hash, implementacion_sha256, analisis_id),
     )
     return cursor.rowcount
+
+
+def insertar_ejecucion(
+    conexion: sqlite3.Connection,
+    analisis_id: int,
+    version: str,
+    parametros_hash: str | None,
+    implementacion_sha256: str | None,
+    estado_final: str,
+    motivo: str,
+) -> int:
+    """Historial: registra la configuración de una ejecución que se reemplaza. No guarda señales."""
+    cursor = conexion.execute(
+        "INSERT INTO analisis_ejecuciones (analisis_id, version_analizador, parametros_hash, "
+        "implementacion_sha256, estado_final, motivo_reemplazo) VALUES (?, ?, ?, ?, ?, ?)",
+        (analisis_id, version, parametros_hash, implementacion_sha256, estado_final, motivo),
+    )
+    return int(cursor.lastrowid)
+
+
+def listar_ejecuciones(conexion: sqlite3.Connection, analisis_id: int) -> list[sqlite3.Row]:
+    return conexion.execute(
+        "SELECT version_analizador, parametros_hash, implementacion_sha256, estado_final, motivo_reemplazo, creado "
+        "FROM analisis_ejecuciones WHERE analisis_id = ? ORDER BY id",
+        (analisis_id,),
+    ).fetchall()
 
 
 def guardar_metricas(conexion: sqlite3.Connection, analisis_id: int, metricas_json: str) -> int:
@@ -201,3 +230,17 @@ def guardar_metricas(conexion: sqlite3.Connection, analisis_id: int, metricas_js
         (metricas_json, analisis_id),
     )
     return cursor.rowcount
+
+
+def senales_del_analisis(conexion: sqlite3.Connection, analisis_id: int) -> list[sqlite3.Row]:
+    """Todas las señales de un análisis, en orden estable. Para el scoring; no es una consulta de la API."""
+    return conexion.execute(
+        "SELECT tipo, inicio_ms, fin_ms, valor, confianza FROM senales "
+        "WHERE analisis_id = ? ORDER BY tipo, inicio_ms, fin_ms",
+        (analisis_id,),
+    ).fetchall()
+
+
+def obtener_metricas(conexion: sqlite3.Connection, analisis_id: int) -> str | None:
+    fila = conexion.execute("SELECT metricas_json FROM analisis WHERE id = ?", (analisis_id,)).fetchone()
+    return fila["metricas_json"] if fila is not None else None

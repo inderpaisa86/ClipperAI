@@ -68,3 +68,10 @@ subir la versión del analizador (D-015).
 - Un video con rotación en sus metadatos puede medirse con la relación de aspecto invertida, porque el tamaño de la
   imagen sale de la base de datos y no se corrige la rotación.
 - Los resultados dependen de la resolución y del muestreo. Cambiar cualquier parámetro exige reanalizar el video.
+
+## Uso en el scoring (bloque de candidatos)
+
+- `cambio_escena` se agrupa en episodios (D-069). Un episodio cuenta una vez por su inicio. Los episodios de más de 10 s son movimiento sostenido y no suman en escena.
+- `silencio` alimenta la característica `contraste_tras_silencio`. Su puerta viene desactivada en los perfiles (D-071).
+- Los pesos de cada característica se renormalizan sobre las activas. Sin transcripción, `densidad_habla` y `palabras_clave` quedan inactivas.
+- Un análisis solo se reutiliza si su versión, su hash de parámetros y su huella coinciden con la configuración actual (D-065, D-066).

@@ -32,7 +32,9 @@ def iniciar_analisis(
 
     No repite análisis completos ni duplica trabajos activos. Reintenta los fallidos o cancelados.
     """
-    return service.iniciar(conexion, video_id, request.app.state.lanzadores)
+    return service.iniciar(
+        conexion, video_id, request.app.state.lanzadores, request.app.state.configuraciones
+    )
 
 
 @router.get("", response_model=list[AnalisisRespuesta])

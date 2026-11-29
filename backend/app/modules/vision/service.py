@@ -1,8 +1,10 @@
 """Inicio del análisis visual de un video. Lo llama código del servidor, no un cliente HTTP."""
 import sqlite3
 from dataclasses import asdict
+from pathlib import Path
 
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
+from app.core.huella import huella_de_directorios
 from app.jobs import service as trabajos
 from app.modules.analisis import service as analisis
 from app.modules.vision import analizador
@@ -13,6 +15,13 @@ from app.plugins.registro import REGISTRO
 TIPO_TRABAJO = "analisis_video"
 TIPO_SEGMENTO_FOTOGRAMAS = "fotogramas"
 TIPO_SEGMENTO_CIERRE = "cierre"
+
+
+def configuracion_vigente() -> tuple[dict, str]:
+    """Parámetros actuales y huella de la implementación del analizador visual (D-066)."""
+    paquete = Path(__file__).resolve().parent
+    huella = huella_de_directorios((str(paquete), str(paquete.parent / "plugins")))
+    return asdict(PARAMETROS_POR_DEFECTO), huella
 
 
 def planificar_segmentos(duracion_ms: int, duracion_segmento_ms: int) -> list[tuple[str, int, int, int]]:
@@ -48,10 +57,12 @@ def iniciar_analisis(conexion: sqlite3.Connection, video_id: int) -> int:
         raise SolicitudInvalida("No se conocen las dimensiones del video.")
     if not REGISTRO.existe(analizador.IDENTIFICADOR):
         raise NoEncontrado("El analizador no está disponible.")
-    if analisis.estado_completado_con_version(
-        conexion, video_id, analizador.IDENTIFICADOR, analizador.VERSION
+    parametros, implementacion = configuracion_vigente()
+    digest = analisis.canonico_y_hash(parametros)[1]
+    if analisis.completado_vigente(
+        conexion, video_id, analizador.IDENTIFICADOR, analizador.VERSION, digest, implementacion
     ):
-        raise Conflicto("El análisis visual de este video ya está completo con esta versión.")
+        raise Conflicto("El análisis visual de este video ya está completo con esta versión, parámetros e implementación.")
     return trabajos.crear(
         conexion,
         TIPO_TRABAJO,
@@ -63,6 +74,7 @@ def iniciar_analisis(conexion: sqlite3.Connection, video_id: int) -> int:
             analizador.IDENTIFICADOR,
             analizador.VERSION,
             trabajo_id,
-            parametros=asdict(PARAMETROS_POR_DEFECTO),
+            parametros=parametros,
+            implementacion=implementacion,
         ),
     )

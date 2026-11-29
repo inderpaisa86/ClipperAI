@@ -286,6 +286,7 @@ def reservar_para_trabajo(
     version: str,
     trabajo_id: int,
     parametros: Mapping[str, Any] | None = None,
+    implementacion: str | None = None,
 ) -> int:
     """Marca el análisis como en curso dentro de la transacción que crea su trabajo.
 
@@ -295,6 +296,7 @@ def reservar_para_trabajo(
     """
     _exigir_video(conexion, video_id)
     ahora = trabajos.ahora_iso()
+    texto, digest = canonico_y_hash(parametros) if parametros is not None else (None, None)
     fila = repository.obtener_analisis(conexion, video_id, identificador)
     if fila is None:
         analisis_id = repository.insertar_analisis(conexion, video_id, identificador, version, ahora)
@@ -302,14 +304,60 @@ def reservar_para_trabajo(
         analisis_id = int(fila["id"])
         if fila["estado"] == "en_curso" and _trabajo_activo(conexion, fila["trabajo_id"]):
             raise Conflicto("El análisis ya está en curso.")
-        if fila["version_analizador"] != version:
+        motivo = _motivo_reemplazo(fila, version, digest, implementacion)
+        if motivo is not None:
+            # Los resultados anteriores ya no corresponden a la configuración pedida (D-065).
+            # Se guarda la ejecución que se reemplaza, sin sus señales, para poder auditarla.
+            if fila["estado"] != "pendiente":
+                repository.insertar_ejecucion(
+                    conexion, analisis_id, fila["version_analizador"], fila["parametros_hash"],
+                    fila["implementacion_sha256"], fila["estado"], motivo,
+                )
             repository.borrar_resultados(conexion, analisis_id)
         repository.reiniciar_analisis(conexion, analisis_id, version, ahora)
-    if parametros is not None:
-        texto, digest = canonico_y_hash(parametros)
-        repository.guardar_trazabilidad(conexion, analisis_id, texto, digest)
+    if texto is not None or implementacion is not None:
+        repository.guardar_trazabilidad(conexion, analisis_id, texto, digest, implementacion)
     repository.cambiar_estado(conexion, analisis_id, "en_curso", trabajo_id, None, ahora)
     return analisis_id
+
+
+def _motivo_reemplazo(
+    fila: sqlite3.Row, version: str, digest: str | None, implementacion: str | None
+) -> str | None:
+    """Motivo por el que los resultados guardados no corresponden a lo pedido, o None si sí corresponden.
+
+    Un registro anterior sin huella o sin hash (anterior a la migración 0006 o 0007) no se considera
+    distinto: no hay con qué compararlo. Así no se invalidan análisis existentes por falta de datos.
+    """
+    motivos = []
+    if fila["version_analizador"] != version:
+        motivos.append("version")
+    if digest is not None and fila["parametros_hash"] is not None and fila["parametros_hash"] != digest:
+        motivos.append("parametros")
+    if (
+        implementacion is not None
+        and fila["implementacion_sha256"] is not None
+        and fila["implementacion_sha256"] != implementacion
+    ):
+        motivos.append("implementacion")
+    return ",".join(motivos) if motivos else None
+
+
+def completado_vigente(
+    conexion: sqlite3.Connection,
+    video_id: int,
+    identificador: str,
+    version: str,
+    digest: str | None,
+    implementacion: str | None,
+) -> bool:
+    """El análisis está completo y corresponde a la versión, parámetros e implementación pedidos."""
+    fila = repository.obtener_analisis(conexion, video_id, identificador)
+    return (
+        fila is not None
+        and fila["estado"] == "completado"
+        and _motivo_reemplazo(fila, version, digest, implementacion) is None
+    )
 
 
 def estado_completado_con_version(
@@ -395,17 +443,31 @@ def _inicio_en_curso(conexion: sqlite3.Connection, identificador: str, trabajo_i
 
 
 def _iniciar_uno(
-    conexion: sqlite3.Connection, video_id: int, identificador: str, lanzador: Lanzador
+    conexion: sqlite3.Connection,
+    video_id: int,
+    identificador: str,
+    lanzador: Lanzador,
+    configuracion: Callable[[], tuple[Mapping[str, Any], str]] | None = None,
 ) -> InicioAnalisisRespuesta:
     version = REGISTRO.obtener(identificador).version
+    digest, implementacion = _digest_e_implementacion(configuracion)
     fila = repository.obtener_analisis(conexion, video_id, identificador)
+    detalle = None
     if fila is not None:
         if fila["estado"] == "en_curso" and _trabajo_activo(conexion, fila["trabajo_id"]):
             return _inicio_en_curso(conexion, identificador, fila["trabajo_id"])
-        if fila["estado"] == "completado" and fila["version_analizador"] == version:
-            return InicioAnalisisRespuesta(
-                analizador=identificador, accion="sin_cambios", trabajo_id=None, estado="completado", detalle=None
+        if completado_vigente(conexion, video_id, identificador, version, digest, implementacion):
+            detalle = (
+                "Registro anterior sin trazabilidad; no se puede comparar la configuración."
+                if fila["parametros_hash"] is None
+                else None
             )
+            return InicioAnalisisRespuesta(
+                analizador=identificador, accion="sin_cambios", trabajo_id=None, estado="completado", detalle=detalle
+            )
+        if fila["estado"] == "completado":
+            motivo = _motivo_reemplazo(fila, version, digest, implementacion)
+            detalle = f"La configuración o la implementación cambió ({motivo}); se reanaliza."
     try:
         trabajo_id = lanzador(conexion, video_id)
     except Conflicto:
@@ -421,12 +483,25 @@ def _iniciar_uno(
         accion="iniciado",
         trabajo_id=trabajo_id,
         estado=trabajos.estado(conexion, trabajo_id),
-        detalle=None,
+        detalle=detalle,
     )
 
 
+def _digest_e_implementacion(
+    configuracion: Callable[[], tuple[Mapping[str, Any], str]] | None,
+) -> tuple[str | None, str | None]:
+    """Hash de parámetros y huella de implementación actuales, o (None, None) si no se pide comparar."""
+    if configuracion is None:
+        return None, None
+    parametros, implementacion = configuracion()
+    return canonico_y_hash(parametros)[1], implementacion
+
+
 def iniciar(
-    conexion: sqlite3.Connection, video_id: int, lanzadores: Mapping[str, Lanzador]
+    conexion: sqlite3.Connection,
+    video_id: int,
+    lanzadores: Mapping[str, Lanzador],
+    configuraciones: Mapping[str, Callable[[], tuple[Mapping[str, Any], str]]] | None = None,
 ) -> list[InicioAnalisisRespuesta]:
     """Inicia cada analizador registrado que tenga lanzador. Un análisis activo o completo no se repite.
 
@@ -435,8 +510,11 @@ def iniciar(
     """
     _exigir_video(conexion, video_id)
     _exigir_disponible(conexion, video_id)
+    configuraciones = configuraciones or {}
     return [
-        _iniciar_uno(conexion, video_id, identificador, lanzadores[identificador])
+        _iniciar_uno(
+            conexion, video_id, identificador, lanzadores[identificador], configuraciones.get(identificador)
+        )
         for identificador in sorted(lanzadores)
         if REGISTRO.existe(identificador)
     ]
@@ -514,4 +592,37 @@ def limpiar_derivados_huerfanos(conexion: sqlite3.Connection, raiz: RaizDatos) -
     if fallidos:
         log.warning("%s miniaturas huérfanas no se pudieron borrar. Se reintentará al arrancar.", fallidos)
     return borrados
+
+
+
+def entradas_para_scoring(conexion: sqlite3.Connection, video_id: int) -> dict[str, Any]:
+    """Entradas del scoring: análisis de audio y de video completos, con su trazabilidad y sus señales.
+
+    Uso interno para el módulo de candidatos. Lanza Conflicto si alguno de los dos no está completo.
+    `digest` es la huella de todas las señales usadas: si cambia, las entradas ya no son las mismas.
+    """
+    _exigir_video(conexion, video_id)
+    entradas: dict[str, Any] = {}
+    for identificador in ("audio", "video"):
+        fila = repository.obtener_analisis(conexion, video_id, identificador)
+        if fila is None or fila["estado"] != "completado":
+            raise Conflicto(f"El análisis de {identificador} no está completo.")
+        senales = [
+            [fila_senal["tipo"], int(fila_senal["inicio_ms"]), int(fila_senal["fin_ms"]),
+             float(fila_senal["valor"]), float(fila_senal["confianza"])]
+            for fila_senal in repository.senales_del_analisis(conexion, fila["id"])
+        ]
+        metricas = repository.obtener_metricas(conexion, fila["id"])
+        entradas[identificador] = {
+            "analisis_id": int(fila["id"]),
+            "version": fila["version_analizador"],
+            "parametros_hash": fila["parametros_hash"],
+            "implementacion_sha256": fila["implementacion_sha256"],
+            "metricas": json.loads(metricas) if metricas else None,
+            "senales": senales,
+        }
+    entradas["digest"] = canonico_y_hash(
+        {"audio": entradas["audio"]["senales"], "video": entradas["video"]["senales"]}
+    )[1]
+    return entradas
 

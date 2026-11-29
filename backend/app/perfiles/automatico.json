@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "automatico",
+  "version": "0.1.0",
+  "nombre": "Automático",
+  "descripcion": "Perfil general para contenido sin género definido. Diferencias con gaming, todas documentadas y sin calibrar: más peso a episodios de escena (0,10 frente a 0,07) y a contraste tras silencio (0,10 frente a 0,05); sin puerta de movimiento, así que la diversidad depende de audio y escena; puerta de audio menos exigente (4 dB frente a 6); duración de clip más larga (20 a 75 s). Más peso a densidad de habla y palabras clave, que están inactivas hasta que exista transcripción (hito C). Sin transcripción, ambos perfiles puntúan casi igual: esta es una limitación conocida, no un resultado validado.",
+  "duracion_clip": { "minima_s": 20, "objetivo_s": 45, "maxima_s": 75 },
+  "contexto": { "antes_s": 6, "despues_s": 4 },
+  "maximo_candidatos": 10,
+  "separacion_minima_s": 30,
+  "umbral_minimo": 40,
+  "pesos": {
+    "contraste_audio": 0.20,
+    "salto_audio": 0.05,
+    "movimiento_relativo": 0.05,
+    "episodios_escena": 0.10,
+    "cambio_brillo": 0.05,
+    "contraste_tras_silencio": 0.10,
+    "densidad_habla": 0.30,
+    "palabras_clave": 0.15
+  },
+  "puertas": {
+    "contraste_audio_minimo_db": 4,
+    "movimiento_relativo_minimo": null,
+    "nivel_audio_minimo_dbfs": -50,
+    "fraccion_silencio_maxima": null
+  },
+  "diversidad": { "minimo_familias": 2 },
+  "episodios": { "max_separacion_s": 4, "max_duracion_s": 10 },
+  "niveles": { "alta": 70, "media": 50 },
+  "palabras_clave": ["increíble", "no puede ser", "vamos", "clutch", "eliminado", "qué locura"]
+}

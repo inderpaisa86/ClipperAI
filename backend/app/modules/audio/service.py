@@ -1,8 +1,10 @@
 """Inicio del análisis de audio de un video. Lo llama código del servidor, no un cliente HTTP."""
 
 import sqlite3
+from pathlib import Path
 
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
+from app.core.huella import huella_de_directorios
 from app.jobs import service as trabajos
 from app.modules.analisis import service as analisis
 from app.modules.audio import analizador, energia
@@ -14,6 +16,13 @@ TIPO_TRABAJO = "analisis_audio"
 DURACION_SEGMENTO_MS = 60_000  # Múltiplo de 200 ms: las ventanas de energía quedan alineadas entre segmentos.
 TIPO_SEGMENTO_ENERGIA = "energia"
 TIPO_SEGMENTO_CONSOLIDACION = "consolidacion"
+
+
+def configuracion_vigente() -> tuple[dict[str, float | int], str]:
+    """Parámetros actuales y huella de la implementación del analizador de audio (D-066)."""
+    paquete = Path(__file__).resolve().parent
+    huella = huella_de_directorios((str(paquete), str(paquete.parent / "plugins")))
+    return parametros_analisis(), huella
 
 
 def parametros_analisis() -> dict[str, float | int]:
@@ -69,10 +78,12 @@ def iniciar_analisis(conexion: sqlite3.Connection, video_id: int) -> int:
         raise SolicitudInvalida("No se conoce la duración del video.")
     if not REGISTRO.existe(analizador.IDENTIFICADOR):
         raise NoEncontrado("El analizador no está disponible.")
-    if analisis.estado_completado_con_version(
-        conexion, video_id, analizador.IDENTIFICADOR, analizador.VERSION
+    parametros, implementacion = configuracion_vigente()
+    digest = analisis.canonico_y_hash(parametros)[1]
+    if analisis.completado_vigente(
+        conexion, video_id, analizador.IDENTIFICADOR, analizador.VERSION, digest, implementacion
     ):
-        raise Conflicto("El audio de este video ya está analizado con esta versión.")
+        raise Conflicto("El audio de este video ya está analizado con esta versión, parámetros e implementación.")
     return trabajos.crear(
         conexion,
         TIPO_TRABAJO,
@@ -84,6 +95,7 @@ def iniciar_analisis(conexion: sqlite3.Connection, video_id: int) -> int:
             analizador.IDENTIFICADOR,
             analizador.VERSION,
             trabajo_id,
-            parametros=parametros_analisis(),
+            parametros=parametros,
+            implementacion=implementacion,
         ),
     )

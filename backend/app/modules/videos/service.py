@@ -7,6 +7,7 @@ from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.core.rutas import RaizDatos
 from app.db.conexion import transaccion_inmediata
 from app.modules.analisis import service as analisis
+from app.modules.candidates import service as candidatos
 from app.modules.projects import service as proyectos
 from app.modules.videos import repository
 from app.modules.videos.ffprobe import leer_metadatos
@@ -208,8 +209,10 @@ def eliminar(conexion: sqlite3.Connection, raiz: RaizDatos, video_id: int) -> No
         if repository.obtener(conexion, video_id) is None:
             raise NoEncontrado("El video no existe.")
         analisis.preparar_eliminacion(conexion, video_id)
+        candidatos.preparar_eliminacion(conexion, video_id)
         repository.eliminar(conexion, video_id)
     analisis.borrar_archivos_derivados(raiz, video_id)
+    candidatos.borrar_archivos_derivados(raiz, video_id)
 
 
 def ruta_para_transmision(conexion: sqlite3.Connection, video_id: int) -> tuple[Path, str]:

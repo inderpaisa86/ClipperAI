@@ -1012,3 +1012,95 @@ Reglas:
 **Decisión.** El campo `confianza` de una señal es un valor nominal y constante por método. Indica la fiabilidad típica del método, no la probabilidad de que un intervalo concreto sea correcto. Ningún scoring, selección ni revisión debe interpretarlo como probabilidad de acierto.
 
 **Consecuencias.** El contrato (`plugins/contrato.py`) y `docs/senales.md` documentan este significado. Los valores actuales no cambian. Una medida de confianza real requiere evaluación con etiquetas humanas, y queda fuera del MVP.
+
+---
+
+## D-065. Invalidación de resultados por configuración y historial de ejecuciones
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Implementada. Migración 0007.
+
+**Decisión.**
+
+- Un análisis completado solo se considera vigente si coinciden la versión del analizador, el hash de sus parámetros y la huella de su implementación (D-066). Antes solo se comparaba la versión, así que un cambio de código o de parámetros sin cambio de versión pasaba sin aviso.
+- Si algo no coincide, `reservar_para_trabajo` guarda los metadatos de la ejecución reemplazada en `analisis_ejecuciones` (versión, hash, huella, estado final y motivo: `version`, `parametros`, `implementacion` o combinaciones), borra sus señales y fotogramas, y reanaliza. La respuesta de `POST /analisis` indica el motivo en `detalle`.
+- Un registro anterior sin hash ni huella (creado antes de las migraciones 0006 y 0007) no se considera distinto: no hay con qué compararlo. Se responde `sin_cambios` con el aviso de que no tiene trazabilidad.
+- No se sube la versión de ningún analizador. Ver D-E7 en el documento de diseño.
+
+**Consecuencias.** Un cambio de parámetros o de código se detecta en la siguiente petición de análisis. Las señales de la ejecución anterior se pierden, como antes (D-015), pero sus metadatos quedan en el historial.
+
+---
+
+## D-066. Huella de implementación del analizador
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Implementada.
+
+**Decisión.** La huella es el SHA-256 del contenido de los archivos `.py` del paquete del analizador y de `app/plugins/`, en orden estable y sin `__pycache__`. Se calcula una vez por proceso (`app/core/huella.py`). Se usa en lugar del commit de Git porque cubre también los cambios sin confirmar y no requiere Git en tiempo de ejecución.
+
+**Consecuencias.** Cualquier edición de esos archivos cambia la huella y fuerza un reanálisis, aunque el cambio no afecte al resultado. Es un criterio deliberadamente conservador. El hash de parámetros no detecta cambios de código, así que la huella existe para eso.
+
+---
+
+## D-067. Perfiles JSON con validación estricta
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Implementada.
+
+**Decisión.** Un perfil es un archivo JSON en `backend/app/perfiles/`, validado con Pydantic y `extra="forbid"`. Su `id` debe coincidir con el nombre del archivo. Un perfil inválido impide arrancar la aplicación, con un mensaje que nombra el archivo y el campo. Cada generación guarda el perfil completo, su versión y un hash canónico (SHA-256 del JSON con claves ordenadas).
+
+Los dos perfiles de este bloque son `automatico` y `gaming`, con los pesos del plan. Sus diferencias están documentadas en la descripción de cada uno y no se inventaron: sin transcripción, puntúan casi igual (D-E2). El motor no contiene reglas de ningún juego.
+
+**Consecuencias.** Las palabras clave de `gaming` son genéricas. No hay plantillas de texto: los títulos y descripciones quedan para el bloque de revisión y exportación.
+
+---
+
+## D-068. Regla de diversidad de señales
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Implementada, configurable por perfil.
+
+**Decisión.** Un intervalo necesita que el umbral se cumpla en al menos `diversidad.minimo_familias` familias activas (por defecto 2), entre audio, movimiento y escena. Audio siempre está activo. Movimiento lo está si su umbral no es `null`. Escena lo está si su peso es mayor que 0. Un rechazo por diversidad se guarda en `candidatos` con `origen = 'rechazado'` y su motivo. Nunca se elimina de la base.
+
+**Consecuencias.** Un pico de movimiento sin audio ni escena no pasa. Esta regla es una restricción de diseño. No es una afirmación de calidad editorial.
+
+---
+
+## D-069. Episodios de escena (hipótesis inicial)
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Hipótesis, no validada. Configurable por perfil en `episodios`.
+
+**Decisión.** Las detecciones de `cambio_escena` separadas 4 s o menos forman un episodio. Un episodio se cuenta una sola vez, por su inicio, en la característica de escena. Un episodio de más de 10 s se clasifica como movimiento sostenido: no suma en escena, pero su actividad sigue contando en el movimiento relativo, y no se descarta.
+
+**Consecuencias.** En el fragmento de 5 minutos, el detector produjo 5 episodios de escena y 5 de movimiento sostenido. El límite de 10 s no está validado con etiquetas. Es el primer valor que debe calibrarse.
+
+---
+
+## D-070. Generaciones inmutables y archivo de características
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Implementada. Migración 0007.
+
+**Decisión.**
+
+- Cada generación de candidatos es una fila en `generaciones`, con perfil, hash de configuración, versión del algoritmo, procedencia de los análisis (identificador, versión, hash de parámetros y huella), huella de las entradas, pesos efectivos y percentiles de normalización.
+- Su archivo de características se escribe en `work/<video_id>/scoring/<generacion_id>.json`, en JSON canónico, con escritura en `*.tmp` y `os.replace`. Contiene las características por segundo (normalizadas y crudas), la puntuación bruta y suavizada, los episodios, las señales originales completas de audio y video, y el perfil. Su SHA-256 queda en `generaciones.archivo_sha256`.
+- Una generación no cambia después de crearse. La única escritura posterior es rellenar su archivo en la misma transacción. Crear una generación nueva no toca las anteriores.
+- Reanalizar no borra generaciones. Solo las borra el borrado del video, que también elimina la carpeta de archivos.
+- `GET /generaciones/{id}` informa la integridad (`ok`, `alterado`, `ausente`) y si las entradas actuales siguen coincidiendo (`entradas_vigentes`).
+
+**Consecuencias.** Cada archivo ocupa del orden de cientos de kilobytes en un video de cinco minutos, porque incluye las señales originales. Para una hora habrá que medirlo. Si un archivo se pierde o se altera, la generación queda marcada como tal y no se reconstruye sola.
+
+---
+
+## D-071. Silencio sin puerta obligatoria
+
+**Fecha:** Bloque scoring y candidatos, aprobado por el usuario.
+**Estado:** Implementada. Limitación registrada.
+
+**Decisión.** La puerta de silencio viene desactivada (`fraccion_silencio_maxima: null`) en los dos perfiles. Un perfil puede activarla. La contribución de silencio se reduce o desactiva con su peso (`contraste_tras_silencio`). El umbral de silencio de cada video se guarda (D-063), pero no se usa como condición obligatoria.
+
+**Limitación.** En el fragmento, el umbral de silencio llegó al tope superior de −35 dB y el silencio ocupó el 26,6 % del tiempo. El analizador de audio no se modificó en este bloque. Ese resultado no está calibrado.
+
+**Consecuencias.** La característica de silencio puede pesar en un candidato sin que el silencio sea un criterio de exclusión. Si el análisis de silencio se recalibra, habrá que subir la versión del analizador (D-015).

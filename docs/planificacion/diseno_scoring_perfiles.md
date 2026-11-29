@@ -20,7 +20,7 @@ Antes de fijar las reglas, medí las señales que ya existen en el fragmento de 
 | `movimiento` | Mediana 0,468. Percentil 90: 0,728. Percentil 99: 0,878. El 64 % de los segundos es ≥ 0,35. | Un umbral absoluto no sirve. La versión relativa sí separa: el percentil 90 equivale a 1,56 veces la mediana. |
 | `brillo` | Mediana 0,314. Percentil 99: 0,506. | Variación pequeña. Peso bajo, como propone el plan. |
 | `energia_audio` (en dB) | Percentiles 10, 50, 90 y 99: −44,8, −29,3, −17,4 y −9,9. | Rango amplio entre segundos. La normalización por video tiene sentido. |
-| `silencio` | 52 intervalos. Mediana 1,2 s, máximo 7,4 s. Ocupan el 26,6 % del tiempo. | El umbral del video es −35,0 dB, que es el tope superior del rango permitido. Ver sección 9, riesgo R3. |
+| `silencio` | 52 intervalos. Mediana 1,2 s, máximo 7,4 s. Ocupan el 26,6 % del tiempo. | El umbral del video es −35,0 dB, que es el tope superior del rango permitido. Ver sección 11, riesgo R3. |
 | `cambio_intensidad` | 93 eventos. Valor medio 0,69, equivalente a unos 16,7 dB. | Útil como salto de volumen. Su dirección se recupera de `energia_audio`. |
 
 Conclusión principal: el detector de escena tiene un bloqueo de 2 s, y por eso sus detecciones forman cadenas regulares. Con esta señal no se puede separar un corte de un movimiento sostenido solo por el tiempo entre detecciones. El diseño lo resuelve de dos formas: contando episodios por su inicio y marcando los episodios largos como movimiento sostenido (sección 2).
@@ -316,3 +316,108 @@ Reglas propuestas para el scoring:
 | `data/clipperai.db` (viva) | Versión 4. Al arrancar se aplican 0005 y 0006 (ya probado en copia). La 0007 se aplicará después. | Respaldo previo obligatorio, como en el Hito A. |
 
 Dependencias nuevas: ninguna.
+
+---
+
+## 10. Pruebas
+
+Las pruebas comprueban reglas y comportamiento. No comprueban calidad editorial: ninguna de ellas dice que un clip sea publicable.
+
+### 10.1 Pruebas sintéticas (funciones puras)
+
+| Área | Caso | Resultado esperado |
+|---|---|---|
+| Episodios | Cuatro detecciones separadas 2 s | Un episodio. Solo su inicio vale 1 en `episodios_escena`. |
+| Episodios | Detecciones durante 12 s seguidos | Episodio `movimiento_sostenido`. Vale 0 en `episodios_escena`. |
+| Episodios | Dos detecciones separadas 5 s | Dos episodios. |
+| Normalización | Serie lineal entre P50 y P99 | Valores entre 0 y 1, con los extremos en 0 y 1. |
+| Normalización | Serie constante (P99 = P50) | `f = 0` y una advertencia `caso_degenerado`. |
+| Pesos | Renormalización sin transcripción | Los pesos efectivos suman 1 y `densidad_habla` y `palabras_clave` valen 0. |
+| Desglose | Cualquier candidato | La suma de contribuciones iguala la puntuación (tolerancia 1e-9). |
+| Puertas | Pico solo de movimiento alto, audio plano | No es candidato. |
+| Puertas | Pico de audio y escena | Pasa la regla de diversidad. |
+| Puertas | Pico con nivel de audio bajo el mínimo | Descartado con motivo `nivel_audio`. |
+| Redundancia | Dos picos separados 5 s | Un solo candidato. |
+| Redundancia | Dos candidatos con solape del 40 % | Se conserva el de mayor puntuación. |
+| Sin momentos | Serie plana en todas las características | Cero candidatos. No se fuerza ninguno. |
+| Actividad sostenida | 60 s de movimiento continuo con audio constante | Como mucho un candidato en ese tramo. |
+| Movimiento | Movimiento máximo durante todo el video, audio bajo | Cero candidatos. |
+| Límites | Pico al inicio del video | `inicio_ms ≥ 0`, y el candidato no sale del video. |
+| Límites | Pico al final del video | `fin_ms ≤ duración`. |
+
+### 10.2 Pruebas de perfiles JSON
+
+- `gaming` y `automatico` se cargan y validan.
+- Campo desconocido, peso negativo, clave de peso no reconocida, duración inconsistente y `id` distinto del nombre del archivo: error con el archivo y el campo.
+- Solo una familia activa: error.
+- `contraste_audio_minimo_db` en `null`: error.
+
+### 10.3 Pruebas de reproducibilidad
+
+- El mismo JSON con las claves en otro orden produce el mismo `config_hash`.
+- Un cambio de un valor produce otro `config_hash`.
+- Dos ejecuciones con las mismas entradas producen los mismos candidatos, en el mismo orden y con las mismas puntuaciones.
+- `entradas_digest` cambia si cambia una sola señal.
+- Tras una reejecución que cambia la versión de un analizador, la generación anterior sigue leyéndose desde su archivo de características, con la misma huella.
+
+### 10.4 Integración con el fragmento de 5 minutos
+
+Entrada: los análisis de audio y video ya completados en la base temporal (sección 0).
+
+Se comprueba:
+- La generación se crea y su estado final es `completado`.
+- Todos los candidatos cumplen `0 ≤ inicio < fin ≤ duración` y su duración está en el rango del perfil.
+- El número de candidatos no supera `maximo_candidatos`.
+- Dos ejecuciones dan el mismo resultado.
+- El archivo de características existe y su huella coincide con `archivo_sha256`.
+- El original no cambia (tamaño, fecha y SHA-256).
+
+No se comprueba que los candidatos sean buenos. Eso lo decide la revisión humana del usuario.
+
+### 10.5 Migración
+
+- `0007_candidatos` se aplica sobre una copia de la base en versión 6 con datos. Los conteos previos no cambian.
+- La migración se puede repetir sin efecto.
+
+---
+
+## 11. Riesgos y decisiones pendientes
+
+### 11.1 Riesgos
+
+| # | Riesgo | Efecto | Propuesta de mitigación |
+|---|---|---|---|
+| R1 | Un análisis completado con la misma versión no se vuelve a ejecutar, aunque sus parámetros hayan cambiado. | Un cambio de código sin subir la versión deja resultados obsoletos sin aviso. | Comparar `parametros_hash` en `_iniciar_uno`. Requiere autorización (D-E6). |
+| R2 | El límite de 10 s para episodios de escena es una hipótesis. | Puede descartar episodios de escena reales de más de 10 s. | Decidir con etiquetas humanas. Mientras tanto, el episodio sigue visible con su tipo (D-E1). |
+| R3 | En el fragmento, el umbral de silencio llega al tope de −35 dB y el silencio ocupa el 26,6 % del tiempo. | Silencios de contenido normal se marcan como silencio. Afecta a `contraste_tras_silencio` y a la puerta de silencio. | Revisar `UMBRAL_MAXIMO_DB` con más videos. Cambiarlo implica cambiar el analizador y, por tanto, su versión (D-E7). |
+| R4 | Sin transcripción, `automatico` y `gaming` casi no se distinguen. | El perfil `automatico` no aporta una diferencia real hasta el hito C. | Aceptarlo y dejarlo documentado (D-E2). |
+| R5 | Los percentiles por video amplifican el ruido en videos casi planos. | Candidatos falsos en videos sin actividad. | Caso degenerado, puertas absolutas y revisión humana. |
+| R6 | La señal de escena no separa un corte de un movimiento sostenido. | Algunos episodios de movimiento se toman por cortes. | Regla de episodios largos (sección 2). Mejora posterior con histograma de color, fuera de este bloque. |
+| R7 | Los pesos y umbrales son hipótesis. Nada demuestra que los clips resultantes sean publicables. | El sistema puede proponer candidatos flojos. | Revisión humana obligatoria, registro de decisiones y calibración posterior con uso real (criterio A9 del plan). |
+| R8 | El análisis de una hora completa no se ha medido. | El scoring en memoria (unas 3 600 filas por característica) es pequeño, pero el tiempo total no se conoce. | Medir con el video completo cuando se disponga de la ruta (ver D-E8). |
+| R9 | Borrar un video debe eliminar también los archivos de características. | Archivos huérfanos si no se hace. | Paso nuevo en `videos.eliminar`, con la misma política que las miniaturas (sección 9). |
+
+### 11.2 Decisiones pendientes
+
+| # | Decisión | Propuesta |
+|---|---|---|
+| D-E1 | Límite de 10 s para episodios de escena (sección 2.2). | Aprobar 10 s como hipótesis. Calibrar con etiquetas. |
+| D-E2 | `automatico` y `gaming` sin transcripción. | Aceptar que son casi iguales hasta el hito C. Documentarlo en la descripción de `automatico`. |
+| D-E3 | Regla de diversidad (dos familias) en lugar de la condición "audio o movimiento" del plan (sección 6). | Aprobar. Es un cambio del plan. |
+| D-E4 | Número de migración: `0007_candidatos` en lugar de `0008`. | Aprobar. La transcripción tomará `0008`. |
+| D-E5 | Guardar un archivo de características por generación, además de la huella. | Aprobar. Sin él, las generaciones no sobreviven a un reanálisis. |
+| D-E6 | Comparar `parametros_hash` al decidir si reanalizar (R1). | Autorizar el cambio pequeño en `_iniciar_uno` y sus pruebas, o aceptar el riesgo por ahora. |
+| D-E7 | Subir la versión de los analizadores. | No subirla ahora. Subirla solo si cambia la lógica de un analizador, porque invalida los análisis existentes. |
+| D-E8 | Ruta de `Warzone.mp4` (56,9 min). | Necesaria para medir el caso de una hora. Hasta tenerla, las pruebas usan el fragmento de 5 minutos. |
+
+### 11.3 Orden de implementación propuesto (tras aprobar)
+
+1. `entradas_para_scoring` en el servicio de análisis, con pruebas.
+2. Funciones puras de `scoring`: características, normalización, puntuación, puertas. Con pruebas sintéticas de la sección 10.1.
+3. Perfiles: modelo, cargador y los dos JSON. Con pruebas de la sección 10.2.
+4. Migración `0007_candidatos` y repositorio, con pruebas de la sección 10.5.
+5. Generador de candidatos y textos por plantilla, con pruebas de la sección 10.1.
+6. Servicio, trabajo `generar_candidatos`, API y registro en `composicion.py`.
+7. Integración con el fragmento (sección 10.4).
+
+Me detendré después de cada paso que tenga pruebas para mostrarte los resultados. No empiezo transcripción, exportación ni interfaz en este bloque.

@@ -29,6 +29,8 @@ from app.jobs.router import router as router_trabajos
 from app.jobs.worker import Worker
 from app.modules.analisis import service as analisis
 from app.modules.analisis.router import router as router_analisis
+from app.modules.candidates.router import router as router_candidatos
+from app.perfiles.cargador import cargar_perfiles
 from app.modules.projects.router import router as router_proyectos
 from app.modules.sistema.router import router as router_sistema
 from app.modules.videos.router import router as router_videos
@@ -84,6 +86,9 @@ def crear_aplicacion(configuracion: Configuracion | None = None) -> FastAPI:
     app = FastAPI(title="ClipperAI", version="0.1.0", lifespan=ciclo_de_vida)
     app.state.selecciones = RegistroSelecciones()
     app.state.lanzadores = composicion.lanzadores()
+    app.state.configuraciones = composicion.configuraciones()
+    # Un perfil inválido impide construir la aplicación, con un mensaje que nombra el archivo (sección 7.2).
+    app.state.perfiles = cargar_perfiles()
 
     @app.exception_handler(ErrorAplicacion)
     async def manejar_error_aplicacion(request: Request, error: ErrorAplicacion) -> JSONResponse:
@@ -123,6 +128,7 @@ def crear_aplicacion(configuracion: Configuracion | None = None) -> FastAPI:
     app.include_router(router_videos, prefix=PREFIJO_API)
     app.include_router(router_trabajos, prefix=PREFIJO_API)
     app.include_router(router_analisis, prefix=PREFIJO_API)
+    app.include_router(router_candidatos, prefix=PREFIJO_API)
     return app
 
 

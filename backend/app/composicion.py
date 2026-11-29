@@ -9,6 +9,8 @@ from app.jobs import tareas
 from app.modules.audio import analizador as analizador_audio
 from app.modules.audio import service as servicio_audio
 from app.modules.audio import tarea as tarea_audio
+from app.modules.candidates import service as servicio_candidatos
+from app.modules.candidates import tarea as tarea_candidatos
 from app.modules.vision import analizador as analizador_video
 from app.modules.vision import service as servicio_video
 from app.modules.vision import tarea as tarea_video
@@ -28,6 +30,15 @@ def registrar() -> None:
         tarea_video.analisis_video,
         al_terminar=tarea_video.al_terminar,
     )
+    tareas.registrar(servicio_candidatos.TIPO_TRABAJO, tarea_candidatos.generar)
+
+
+def configuraciones() -> dict[str, Callable]:
+    """Configuración vigente (parámetros y huella) de cada analizador. Se compara al iniciar un análisis (D-065)."""
+    return {
+        analizador_audio.IDENTIFICADOR: servicio_audio.configuracion_vigente,
+        analizador_video.IDENTIFICADOR: servicio_video.configuracion_vigente,
+    }
 
 
 def lanzadores() -> dict[str, Callable]:
