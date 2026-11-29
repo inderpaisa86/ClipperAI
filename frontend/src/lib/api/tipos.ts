@@ -60,3 +60,64 @@ export type SeleccionArchivo = {
 
 /** Origen de un video a importar: ruta escrita por el usuario o selección previa del selector. */
 export type OrigenVideo = { ruta: string } | { seleccion_id: string };
+
+export type EstadoRevision = "pendiente" | "aceptado" | "descartado";
+
+export type Generacion = {
+  id: number;
+  video_id: number;
+  perfil_id: string;
+  perfil_version: string;
+  algoritmo_version: string;
+  huella_logica: string;
+  creado: string;
+  candidatos_propuestos: number;
+  /** Total real de rechazos. En la base solo se guarda una muestra (D-076). */
+  candidatos_rechazados: number;
+  revision: Record<EstadoRevision, number>;
+};
+
+export type NivelCandidato = "alta" | "media" | "baja";
+
+/** Candidato propuesto de una generación. Los rechazos no se revisan y el listado de revisión no los pide. */
+export type Candidato = {
+  id: number;
+  generacion_id: number;
+  origen: "propuesto" | "rechazado";
+  inicio_ms: number;
+  fin_ms: number;
+  duracion_ms: number;
+  nucleo_inicio_ms: number;
+  nucleo_fin_ms: number;
+  segundos_evento: number[];
+  advertencias: string[];
+  puntuacion: number;
+  nivel: NivelCandidato | null;
+  razon: string;
+  desglose: Record<string, number>;
+  familias: Record<string, boolean>;
+  eventos: { tipo: string; inicio_s: number }[];
+  estado_revision: EstadoRevision;
+};
+
+export type Revision = {
+  id: number;
+  candidato_id: number;
+  decision: EstadoRevision;
+  estado_anterior: EstadoRevision;
+  comentario: string | null;
+  creado: string;
+};
+
+export type ResultadoRevision = { candidato: Candidato; revision: Revision };
+
+export type Analisis = {
+  id: number;
+  video_id: number;
+  analizador: string;
+  version_analizador: string;
+  estado: string;
+  error: string | null;
+  creado: string;
+  actualizado: string;
+};

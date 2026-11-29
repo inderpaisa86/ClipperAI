@@ -9,7 +9,7 @@ from app.core.rutas import RaizDatos
 from app.db.conexion import conectar, transaccion_inmediata
 from app.db.migraciones import aplicar_migraciones
 from app.modules.analisis import repository as repo_analisis
-from app.modules.candidates import service
+from app.modules.candidates import almacenamiento, service
 from app.modules.videos import service as videos
 from app.perfiles.cargador import cargar_perfiles
 from tests.ayudas import insertar_video_directo
@@ -51,7 +51,7 @@ def test_migracion_0007_conserva_analisis_previos_y_anade_las_tablas(tmp_path):
     )
     conexion.commit()
 
-    assert aplicar_migraciones(conexion) == 7
+    assert aplicar_migraciones(conexion) == 8
 
     fila = conexion.execute("SELECT estado, implementacion_sha256 FROM analisis WHERE video_id = ?", (video,)).fetchone()
     assert tuple(fila) == ("completado", None)
@@ -70,10 +70,10 @@ def test_la_generacion_escribe_un_archivo_integro_y_sus_candidatos(tmp_path):
     assert detalle["integridad"] == "ok"
     assert detalle["entradas_vigentes"] is True
     assert detalle["perfil_version"] == GAMING.version
-    assert detalle["algoritmo_version"] == "1.0.0"
-    assert detalle["archivo_relativo"] == f"work/{video}/scoring/{generacion}.json"
+    assert detalle["algoritmo_version"] == "1.1.0"
+    assert detalle["archivo_relativo"] == f"work/{video}/scoring/{generacion}.json.gz"
 
-    documento = json.loads(raiz.resolver(detalle["archivo_relativo"]).read_text(encoding="utf-8"))
+    documento = almacenamiento.leer_documento(raiz, detalle["archivo_relativo"])
     assert documento["generacion_id"] == generacion
     assert documento["perfil"]["config_hash"] == detalle["config_hash"]
     assert set(documento["pesos_efectivos"]) == {"contraste_audio", "salto_audio", "movimiento_relativo",

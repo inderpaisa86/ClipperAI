@@ -1,17 +1,16 @@
 """Generación de candidatos: cálculo, persistencia inmutable y consultas. Lo llama código del servidor.
 
-Una generación se calcula en un trabajo de la cola. Su archivo de características (D-070) se escribe en
-`work/<video_id>/scoring/<generacion_id>.json`, con huella SHA-256 registrada en la base. Nunca se sobrescribe
-ni se borra por reanalizar: solo lo borra el borrado del video.
+Una generación se calcula en un trabajo de la cola. Su archivo de características (D-070) se escribe comprimido
+en `work/<video_id>/scoring/<generacion_id>.json.gz` (D-074), con el SHA-256 del archivo registrado en la base.
+Además guarda su huella lógica (D-073). Nunca se sobrescribe ni se borra por reanalizar: solo lo borra el borrado
+del video.
 """
 
-import hashlib
 import json
 import logging
 import math
-import os
-import shutil
 import sqlite3
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,7 +21,7 @@ from app.core.rutas import RaizDatos
 from app.jobs import service as trabajos
 from app.modules.analisis import service as analisis
 from app.modules.audio.energia import db_desde_valor
-from app.modules.candidates import generador, repository
+from app.modules.candidates import almacenamiento, generador, huella_logica, repository
 from app.modules.scoring import caracteristicas, normalizacion, puertas, puntuacion
 from app.modules.scoring.caracteristicas import Caracteristicas, SerieVideo
 from app.modules.videos import service as videos
@@ -34,6 +33,20 @@ TIPO_TRABAJO = "generar_candidatos"
 TIPO_SEGMENTO = "generacion"
 ESTADOS_TRABAJO_ACTIVO = frozenset({"en_cola", "ejecutando"})
 MAXIMO_EVENTOS = 20
+ADVERTENCIA_NUCLEO_CORTO = "nucleo_corto"
+# De los rechazos de cada motivo solo se guardan como fila los de mayor puntuación (D-076).
+MUESTRA_RECHAZOS_POR_MOTIVO = 5
+# Cómo se puntúa un evento (D-072). Se guarda en cada generación y forma parte de su huella lógica.
+AGREGACION = {
+    "metodo": "media_de_los_k_mejores_segundos",
+    "k": puntuacion.SEGUNDOS_EVENTO,
+    "curva": "puntuacion_bruta",
+    "ambito": "nucleo_del_evento",
+    "nucleo": "curva_suavizada_mayor_o_igual_que_la_mitad_del_pico_acotada_por_valles",
+    "nucleo_corto": "segundos_faltantes_cuentan_cero",
+    "desempate": "segundo_mas_temprano",
+    "picos_minimo_curva_suavizada": puntuacion.PISO_PICOS,
+}
 
 
 @dataclass(frozen=True)
@@ -101,8 +114,8 @@ def calcular(conexion: sqlite3.Connection, video_id: int, perfil: Perfil) -> Cal
     suave = puntuacion.suavizar(curva)
     pausa = car.silencio_cobertura >= 0.5
 
-    def evaluar(inicio_s: int, fin_s: int) -> puertas.Evaluacion:
-        return puertas.evaluar(inicio_s, fin_s, car, normalizadas, efectivos, perfil)
+    def evaluar(inicio_s: int, fin_s: int, nucleo: tuple[int, int]) -> puertas.Evaluacion:
+        return puertas.evaluar(inicio_s, fin_s, car, normalizadas, efectivos, perfil, nucleo, curva)
 
     propuestos, rechazados = generador.generar(suave, evaluar, pausa, perfil)
     return Calculo(
@@ -157,6 +170,9 @@ def _fila_candidato(
         "motivo_rechazo": motivo,
         "inicio_ms": evaluacion.inicio_s * 1000,
         "fin_ms": evaluacion.fin_s * 1000,
+        "nucleo_inicio_ms": evaluacion.nucleo_inicio_s * 1000,
+        "nucleo_fin_ms": evaluacion.nucleo_fin_s * 1000,
+        "segundos_evento_json": canonico(list(evaluacion.segundos_evento)),
         "puntuacion": _acotar(evaluacion.puntuacion),
         "nivel": nivel,
         "razon": razon[:500],
@@ -165,7 +181,7 @@ def _fila_candidato(
         "eventos_json": canonico(
             [{"tipo": "cambio_escena", "inicio_s": s} for s in evaluacion.escenas_inicio_s][:MAXIMO_EVENTOS]
         ),
-        "advertencias_json": "[]",
+        "advertencias_json": canonico([ADVERTENCIA_NUCLEO_CORTO] if evaluacion.nucleo_corto else []),
         "estado_revision": "pendiente",
     }
 
@@ -178,6 +194,8 @@ def _documento(gen_id: int, video_id: int, creado: str, calculo: Calculo) -> dic
         "video_id": video_id,
         "creado": creado,
         "algoritmo_version": puntuacion.ALGORITMO_VERSION,
+        "agregacion": AGREGACION,
+        "rechazos": resumen_rechazos(calculo),
         "perfil": {
             "id": calculo.perfil.id,
             "version": calculo.perfil.version,
@@ -200,6 +218,97 @@ def _documento(gen_id: int, video_id: int, creado: str, calculo: Calculo) -> dic
     }
 
 
+def _estadisticas(valores: list[float]) -> dict[str, float | int]:
+    serie = np.array(valores, dtype=float)
+    p50, p90, p99 = (float(x) for x in np.percentile(serie, [50, 90, 99]))
+    return {
+        "cantidad": len(valores),
+        "minimo": round(float(serie.min()), 3),
+        "maximo": round(float(serie.max()), 3),
+        "media": round(float(serie.mean()), 3),
+        "p50": round(p50, 3),
+        "p90": round(p90, 3),
+        "p99": round(p99, 3),
+    }
+
+
+def resumen_rechazos(calculo: Calculo) -> dict[str, Any]:
+    """Conteo y estadísticas de puntuación de los rechazos, por motivo y en total (D-076)."""
+    por_motivo: dict[str, list[float]] = {}
+    for rechazo in calculo.rechazados:
+        por_motivo.setdefault(rechazo.motivo, []).append(_acotar(rechazo.evaluacion.puntuacion))
+    todos = [valor for valores in por_motivo.values() for valor in valores]
+    return {
+        "total": len(todos),
+        "muestra_maxima_por_motivo": MUESTRA_RECHAZOS_POR_MOTIVO,
+        "por_motivo": {motivo: _estadisticas(v) for motivo, v in sorted(por_motivo.items())},
+        "global": _estadisticas(todos) if todos else None,
+    }
+
+
+def _filas_candidatos(generacion_id: int, video_id: int, calculo: Calculo) -> list[dict[str, Any]]:
+    """Todos los propuestos y, de los rechazados, los de mayor puntuación de cada motivo (D-076).
+
+    El resto de los rechazos queda solo en el resumen: conteo y estadísticas por motivo.
+    """
+    filas = [
+        _fila_candidato(generacion_id, video_id, c.evaluacion, c.razon, c.nivel, "propuesto", None)
+        for c in calculo.propuestos
+    ]
+    por_motivo: dict[str, list] = {}
+    for rechazo in calculo.rechazados:
+        por_motivo.setdefault(rechazo.motivo, []).append(rechazo)
+    for motivo in sorted(por_motivo):
+        mejores = sorted(por_motivo[motivo], key=lambda r: (-r.evaluacion.puntuacion, r.evaluacion.inicio_s))
+        for rechazo in mejores[:MUESTRA_RECHAZOS_POR_MOTIVO]:
+            filas.append(
+                _fila_candidato(
+                    generacion_id, video_id, rechazo.evaluacion, generador.razon_de(rechazo.evaluacion),
+                    None, "rechazado", rechazo.motivo,
+                )
+            )
+    return filas
+
+def _huella_logica(calculo: Calculo, filas: list[dict[str, Any]]) -> str:
+    """Huella del contenido lógico de la generación (D-073). No incluye ids, fechas ni rutas."""
+    candidatos = [
+        {
+            "origen": f["origen"],
+            "motivo_rechazo": f["motivo_rechazo"],
+            "inicio_ms": f["inicio_ms"],
+            "fin_ms": f["fin_ms"],
+            "nucleo_inicio_ms": f["nucleo_inicio_ms"],
+            "nucleo_fin_ms": f["nucleo_fin_ms"],
+            "segundos_evento": _leer_json(f["segundos_evento_json"]),
+            "puntuacion": f["puntuacion"],
+            "nivel": f["nivel"],
+            "desglose": _leer_json(f["desglose_json"]),
+            "familias": _leer_json(f["familias_json"]),
+            "advertencias": _leer_json(f["advertencias_json"]),
+        }
+        for f in filas
+    ]
+    return huella_logica.calcular(
+        huella_logica.contenido_logico(
+            algoritmo_version=puntuacion.ALGORITMO_VERSION,
+            agregacion=AGREGACION,
+            perfil={
+                "id": calculo.perfil.id,
+                "version": calculo.perfil.version,
+                "config_hash": hash_configuracion(calculo.perfil),
+            },
+            entradas_digest=calculo.entradas["digest"],
+            pesos_efectivos=calculo.efectivos,
+            normalizacion=calculo.normas,
+            duracion_s=calculo.n,
+            puntuacion_bruta=calculo.curva,
+            puntuacion_suavizada=calculo.suave,
+            candidatos=candidatos,
+            rechazos=resumen_rechazos(calculo),
+        )
+    )
+
+
 def persistir(
     conexion: sqlite3.Connection,
     raiz: RaizDatos,
@@ -212,6 +321,8 @@ def persistir(
     ahora = trabajos.ahora_iso()
     e = calculo.entradas
     perfil = calculo.perfil
+    filas = _filas_candidatos(0, video_id, calculo)
+    rechazos = resumen_rechazos(calculo)
     gen_id = repository.insertar_generacion(
         conexion,
         {
@@ -234,36 +345,26 @@ def persistir(
             "caracteristicas_activas_json": canonico(list(calculo.efectivos)),
             "pesos_efectivos_json": canonico(calculo.efectivos),
             "normalizacion_json": canonico(calculo.normas),
+            "huella_logica": _huella_logica(calculo, filas),
+            "agregacion_json": canonico(AGREGACION),
+            "rechazos_resumen_json": canonico(rechazos),
             "creado": ahora,
         },
     )
     texto = canonico(_documento(gen_id, video_id, ahora, calculo)).encode("utf-8")
-    relativo = f"work/{video_id}/scoring/{gen_id}.json"
+    almacenado = almacenamiento.comprimir(texto)
+    relativo = almacenamiento.ruta_relativa(video_id, gen_id)
     destino = raiz.resolver(relativo)
-    temporal = destino.with_name(destino.name + ".tmp")
     try:
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        temporal.write_bytes(texto)
-        os.replace(temporal, destino)
-        repository.fijar_archivo(conexion, gen_id, relativo, hashlib.sha256(texto).hexdigest())
-        razon_por_defecto = ""
-        for candidato in calculo.propuestos:
-            repository.insertar_candidato(
-                conexion,
-                _fila_candidato(gen_id, video_id, candidato.evaluacion, candidato.razon, candidato.nivel, "propuesto", None),
-            )
-        for rechazo in calculo.rechazados:
-            razon = generador.razon_de(rechazo.evaluacion) if rechazo.evaluacion else razon_por_defecto
-            repository.insertar_candidato(
-                conexion,
-                _fila_candidato(gen_id, video_id, rechazo.evaluacion, razon, None, "rechazado", rechazo.motivo),
-            )
+        almacenamiento.escribir(raiz, relativo, almacenado)
+        repository.fijar_archivo(conexion, gen_id, relativo, almacenamiento.sha256(almacenado))
+        for fila in filas:
+            fila["generacion_id"] = gen_id
+            repository.insertar_candidato(conexion, fila)
     except BaseException:
-        temporal.unlink(missing_ok=True)
         destino.unlink(missing_ok=True)
         raise
     return gen_id
-
 
 def crear(conexion: sqlite3.Connection, video_id: int, perfil_id: str, perfiles: dict[str, Perfil]) -> int:
     """Encola una generación. Valida el video, el perfil y que los análisis estén completos."""
@@ -290,25 +391,54 @@ def preparar_eliminacion(conexion: sqlite3.Connection, video_id: int) -> None:
             raise Conflicto("Hay una generación de candidatos en curso para este video. Espere a que termine.")
 
 
-def borrar_archivos_derivados(raiz: RaizDatos, video_id: int) -> None:
-    """Borra la carpeta de características del video tras confirmar el borrado en la base. Un fallo se registra."""
+def borrar_archivos_derivados(raiz: RaizDatos, video_id: int) -> int:
+    """Borra los archivos de características del video tras confirmar el borrado en la base (D-075).
+
+    Devuelve cuántos borró. Un fallo no se propaga: la fila ya no existe, y el archivo que no se borre queda
+    huérfano hasta la limpieza de arranque (`limpiar_derivados_huerfanos`).
+    """
     try:
-        carpeta = raiz.resolver(f"work/{video_id}/scoring")
-        if carpeta.exists():
-            shutil.rmtree(carpeta)
+        borrados, fallidos = almacenamiento.borrar_de_video(raiz, video_id)
     except OSError:
-        log.warning("No se pudieron borrar los archivos de características del video %s.", video_id)
+        log.warning("No se pudieron revisar los archivos de características del video %s. Quedan para la limpieza de arranque.", video_id)
+        return 0
+    if fallidos:
+        log.warning(
+            "No se pudieron borrar %s archivos de características del video %s. Quedan para la limpieza de arranque.",
+            fallidos,
+            video_id,
+        )
+    return borrados
+
+
+def limpiar_derivados_huerfanos(conexion: sqlite3.Connection, raiz: RaizDatos, ahora_s: float | None = None) -> int:
+    """Retira archivos de características sin fila en la base. Se llama al arrancar el backend (D-075).
+
+    Borra los de videos que ya no existen y, en videos que existen, los que ninguna generación registra y
+    llevan más de una hora sin modificarse. Nunca toca un original. Devuelve cuántos archivos borró.
+    """
+    existentes = videos.ids_existentes(conexion)
+    registrados = repository.archivos_registrados(conexion)
+    try:
+        borrados, fallidos = almacenamiento.barrer_huerfanos(
+            raiz, existentes, registrados, time.time() if ahora_s is None else ahora_s
+        )
+    except OSError:
+        log.warning("No se pudo completar la limpieza de archivos de características huérfanos.")
+        return 0
+    if fallidos:
+        log.warning("%s archivos de características huérfanos no se pudieron borrar. Se reintentará al arrancar.", fallidos)
+    return borrados
 
 
 def _integridad(raiz: RaizDatos, fila) -> str:
+    """Compara el SHA-256 del archivo almacenado con el de la base. No descomprime."""
     if fila["archivo_relativo"] is None:
         return "sin_archivo"
     ruta = raiz.resolver(fila["archivo_relativo"])
     if not ruta.exists():
         return "ausente"
-    digest = hashlib.sha256(ruta.read_bytes()).hexdigest()
-    return "ok" if digest == fila["archivo_sha256"] else "alterado"
-
+    return "ok" if almacenamiento.sha256(ruta.read_bytes()) == fila["archivo_sha256"] else "alterado"
 
 def _entradas_vigentes(conexion: sqlite3.Connection, video_id: int, digest: str) -> bool | None:
     try:
@@ -327,9 +457,12 @@ def _resumen(conexion: sqlite3.Connection, fila) -> dict[str, Any]:
         "config_hash": fila["config_hash"],
         "algoritmo_version": fila["algoritmo_version"],
         "entradas_digest": fila["entradas_digest"],
+        "huella_logica": fila["huella_logica"],
         "creado": fila["creado"],
         "candidatos_propuestos": conteo["propuesto"],
-        "candidatos_rechazados": conteo["rechazado"],
+        "revision": repository.contar_revisiones_de_generacion(conexion, fila["id"]),
+        "candidatos_rechazados": _leer_json(fila["rechazos_resumen_json"])["total"],
+        "rechazos_guardados_como_muestra": conteo["rechazado"],
     }
 
 
@@ -354,6 +487,8 @@ def detalle(conexion: sqlite3.Connection, raiz: RaizDatos, generacion_id: int) -
             "version_video": fila["version_video"],
             "parametros_hash_video": fila["parametros_hash_video"],
             "implementacion_video": fila["implementacion_video"],
+            "agregacion": _leer_json(fila["agregacion_json"]),
+            "rechazos": _leer_json(fila["rechazos_resumen_json"]),
             "pesos_efectivos": _leer_json(fila["pesos_efectivos_json"]),
             "normalizacion": _leer_json(fila["normalizacion_json"]),
             "archivo_relativo": fila["archivo_relativo"],
@@ -365,27 +500,32 @@ def detalle(conexion: sqlite3.Connection, raiz: RaizDatos, generacion_id: int) -
     return datos
 
 
+def candidato_a_dict(fila) -> dict[str, Any]:
+    return {
+        "id": fila["id"],
+        "generacion_id": fila["generacion_id"],
+        "origen": fila["origen"],
+        "motivo_rechazo": fila["motivo_rechazo"],
+        "inicio_ms": fila["inicio_ms"],
+        "fin_ms": fila["fin_ms"],
+        "duracion_ms": fila["fin_ms"] - fila["inicio_ms"],
+        "nucleo_inicio_ms": fila["nucleo_inicio_ms"],
+        "nucleo_fin_ms": fila["nucleo_fin_ms"],
+        "segundos_evento": _leer_json(fila["segundos_evento_json"]),
+        "advertencias": _leer_json(fila["advertencias_json"]),
+        "puntuacion": fila["puntuacion"],
+        "nivel": fila["nivel"],
+        "razon": fila["razon"],
+        "desglose": _leer_json(fila["desglose_json"]),
+        "familias": _leer_json(fila["familias_json"]),
+        "eventos": _leer_json(fila["eventos_json"]),
+        "estado_revision": fila["estado_revision"],
+    }
+
+
 def candidatos(
     conexion: sqlite3.Connection, generacion_id: int, origen: str | None
 ) -> list[dict[str, Any]]:
     if repository.obtener_generacion(conexion, generacion_id) is None:
         raise NoEncontrado("La generación no existe.")
-    return [
-        {
-            "id": fila["id"],
-            "origen": fila["origen"],
-            "motivo_rechazo": fila["motivo_rechazo"],
-            "inicio_ms": fila["inicio_ms"],
-            "fin_ms": fila["fin_ms"],
-            "duracion_ms": fila["fin_ms"] - fila["inicio_ms"],
-            "puntuacion": fila["puntuacion"],
-            "nivel": fila["nivel"],
-            "razon": fila["razon"],
-            "desglose": _leer_json(fila["desglose_json"]),
-            "familias": _leer_json(fila["familias_json"]),
-            "eventos": _leer_json(fila["eventos_json"]),
-            "estado_revision": fila["estado_revision"],
-        }
-        for fila in repository.listar_candidatos(conexion, generacion_id, origen)
-    ]
-
+    return [candidato_a_dict(fila) for fila in repository.listar_candidatos(conexion, generacion_id, origen)]

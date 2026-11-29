@@ -4,6 +4,11 @@
 --    como antes (D-015). Permite saber qué implementación y qué parámetros produjeron cada resultado anterior.
 -- 3. generaciones y candidatos: nuevas tablas. Una generación es inmutable tras su creación: solo se rellenan
 --    los campos del archivo de características en la misma transacción. Nunca se borran por reanalizar.
+--    archivo_sha256 es la integridad binaria del archivo almacenado (D-074). huella_logica es la equivalencia
+--    del contenido lógico, sin ids, fechas ni rutas (D-073). La puntuación de un candidato es la del evento, y
+--    nucleo_inicio_ms, nucleo_fin_ms y segundos_evento_json registran de dónde sale (D-072).
+--    rechazos_resumen_json guarda el conteo y las estadísticas de todos los rechazos; en candidatos solo se
+--    guarda una muestra de los rechazos de cada motivo (D-076).
 ALTER TABLE analisis ADD COLUMN implementacion_sha256 TEXT CHECK (
     implementacion_sha256 IS NULL OR length(implementacion_sha256) = 64
 );
@@ -43,6 +48,9 @@ CREATE TABLE generaciones (
     normalizacion_json TEXT NOT NULL CHECK (json_valid(normalizacion_json)),
     archivo_relativo TEXT CHECK (archivo_relativo IS NULL OR length(archivo_relativo) <= 255),
     archivo_sha256 TEXT CHECK (archivo_sha256 IS NULL OR length(archivo_sha256) = 64),
+    huella_logica TEXT NOT NULL CHECK (length(huella_logica) = 64),
+    agregacion_json TEXT NOT NULL CHECK (json_valid(agregacion_json)),
+    rechazos_resumen_json TEXT NOT NULL CHECK (json_valid(rechazos_resumen_json)),
     creado TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX idx_generaciones_video ON generaciones (video_id);
@@ -55,6 +63,9 @@ CREATE TABLE candidatos (
     motivo_rechazo TEXT CHECK (motivo_rechazo IS NULL OR length(motivo_rechazo) <= 64),
     inicio_ms INTEGER NOT NULL CHECK (inicio_ms >= 0),
     fin_ms INTEGER NOT NULL CHECK (fin_ms > inicio_ms),
+    nucleo_inicio_ms INTEGER NOT NULL CHECK (nucleo_inicio_ms >= 0),
+    nucleo_fin_ms INTEGER NOT NULL CHECK (nucleo_fin_ms > nucleo_inicio_ms),
+    segundos_evento_json TEXT NOT NULL CHECK (json_valid(segundos_evento_json)),
     puntuacion REAL NOT NULL CHECK (puntuacion >= 0 AND puntuacion <= 100),
     nivel TEXT CHECK (nivel IS NULL OR nivel IN ('alta', 'media', 'baja')),
     razon TEXT NOT NULL CHECK (length(razon) <= 500),

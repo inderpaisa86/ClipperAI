@@ -1085,7 +1085,7 @@ Los dos perfiles de este bloque son `automatico` y `gaming`, con los pesos del p
 **Decisión.**
 
 - Cada generación de candidatos es una fila en `generaciones`, con perfil, hash de configuración, versión del algoritmo, procedencia de los análisis (identificador, versión, hash de parámetros y huella), huella de las entradas, pesos efectivos y percentiles de normalización.
-- Su archivo de características se escribe en `work/<video_id>/scoring/<generacion_id>.json`, en JSON canónico, con escritura en `*.tmp` y `os.replace`. Contiene las características por segundo (normalizadas y crudas), la puntuación bruta y suavizada, los episodios, las señales originales completas de audio y video, y el perfil. Su SHA-256 queda en `generaciones.archivo_sha256`.
+- Su archivo de características se escribe en `work/<video_id>/scoring/<generacion_id>.json` (desde D-074, comprimido como `.json.gz`), en JSON canónico, con escritura en `*.tmp` y `os.replace`. Contiene las características por segundo (normalizadas y crudas), la puntuación bruta y suavizada, los episodios, las señales originales completas de audio y video, y el perfil. Su SHA-256 queda en `generaciones.archivo_sha256`.
 - Una generación no cambia después de crearse. La única escritura posterior es rellenar su archivo en la misma transacción. Crear una generación nueva no toca las anteriores.
 - Reanalizar no borra generaciones. Solo las borra el borrado del video, que también elimina la carpeta de archivos.
 - `GET /generaciones/{id}` informa la integridad (`ok`, `alterado`, `ausente`) y si las entradas actuales siguen coincidiendo (`entradas_vigentes`).
@@ -1104,3 +1104,133 @@ Los dos perfiles de este bloque son `automatico` y `gaming`, con los pesos del p
 **Limitación.** En el fragmento, el umbral de silencio llegó al tope superior de −35 dB y el silencio ocupó el 26,6 % del tiempo. El analizador de audio no se modificó en este bloque. Ese resultado no está calibrado.
 
 **Consecuencias.** La característica de silencio puede pesar en un candidato sin que el silencio sea un criterio de exclusión. Si el análisis de silencio se recalibra, habrá que subir la versión del analizador (D-015).
+
+---
+
+## D-072. Puntuación del evento y duración del clip exportable
+
+**Fecha:** Revisión posterior al scoring, aprobada por el usuario (D-R1, D-R2, D-R3).
+**Estado:** Implementada. El valor 40 sigue siendo provisional y sin calibrar.
+
+**Decisión.** La puntuación que decide si un candidato supera `umbral_minimo` es la **puntuación del evento**. No es la media del intervalo de salida. El contexto (`antes_s`, `despues_s`) y el ajuste de duración construyen el intervalo exportable, pero no entran en la puntuación.
+
+**Definiciones.**
+
+- **Pico.** Máximo local de la curva suavizada (media móvil de 5 s), separado de otros picos al menos 10 s. Ya no se filtra por el umbral: la curva suavizada es una media de 5 s y la puntuación del evento es otra cantidad. Solo se descartan los picos de una curva nula (valor menor o igual que 1e-6). Cada pico candidato se evalúa y, si no llega al umbral, se guarda como rechazado con motivo `umbral_minimo`.
+- **Núcleo del evento.** Segmento contiguo de segundos alrededor del pico en que la curva suavizada es mayor o igual que la mitad del valor del pico (la regla de expansión que ya existía, sin contexto). Se acota con el **valle** que lo separa del pico vecino: el valle es el segundo de menor valor suavizado entre dos picos consecutivos (el primero si hay empate). El segundo del valle pertenece al núcleo del pico de la izquierda, y el núcleo del pico de la derecha empieza en el segundo siguiente.
+- **Los cinco segundos.** Dentro del núcleo, se toman los 5 segundos de mayor valor de la curva **bruta** `S(s)`. En un empate gana el segundo más temprano. Se guardan en orden cronológico.
+- **Puntuación del evento.** Suma de `S` en esos segundos, dividida entre 5. El desglose por característica usa los mismos segundos y suma exactamente la puntuación.
+- **Núcleo de menos de cinco segundos.** Se usan todos sus segundos y el divisor sigue siendo 5: los segundos que faltan cuentan como 0. Así una puntuación siempre equivale a "media sobre una ventana de 5 s", y un evento de 2 s no se compara con el umbral como si tuviera 5 s de actividad. El candidato lleva la advertencia `nucleo_corto`.
+- **Sin mezcla entre eventos.** Los núcleos están acotados por los valles, así que dos núcleos nunca comparten un segundo. Los cinco segundos de un evento salen solo de su propio núcleo. El contexto del intervalo de salida sí puede solapar a un evento vecino, y la redundancia entre intervalos aceptados se resuelve como antes.
+- **Intervalo exportable.** `[inicio, fin)` = núcleo expandido con el contexto del perfil, ajustado a la duración mínima y máxima del perfil y con el inicio retrocedido hasta 3 s a una pausa. No interviene en la puntuación ni en el umbral.
+
+**Qué no cambia.** Pesos, detectores, normalización, umbral (40), niveles, la regla de diversidad y las puertas. Las puertas y la diversidad siguen evaluándose sobre el intervalo de salida, como antes.
+
+**Trazabilidad.** `ALGORITMO_VERSION` sube a `1.1.0`. Cada candidato guarda el núcleo (`nucleo_inicio_ms`, `nucleo_fin_ms`) y los cinco segundos (`segundos_evento_json`). Cada generación guarda el método en `agregacion_json`.
+
+**Consecuencias.** Las puntuaciones de la versión 1.0.0 (media del intervalo) y de la 1.1.0 (evento) no son comparables entre sí. Como el umbral se aplica a una cantidad con otra escala, el valor 40 debe calibrarse con material etiquetado y no ajustarse para que un fragmento produzca clips. Al quitar el filtro previo de picos, una generación guarda más rechazos que antes, todos con motivo.
+
+---
+
+## D-073. Huella lógica de una generación
+
+**Fecha:** Revisión posterior al scoring, aprobada por el usuario (D-R4).
+**Estado:** Implementada en la migración 0007.
+
+**Decisión.** Una generación guarda dos hashes con funciones distintas:
+
+| Hash | Cubre | Sirve para |
+|---|---|---|
+| `archivo_sha256` | Los bytes del archivo almacenado (D-074) | Integridad: detectar alteración o corrupción |
+| `huella_logica` | El contenido lógico de la generación | Equivalencia: saber si dos generaciones dan el mismo resultado |
+
+La huella lógica es el SHA-256 del JSON canónico (claves ordenadas, sin espacios) de: versión del algoritmo, método de agregación (D-072), perfil (`id`, `version`, `config_hash`), `entradas_digest`, pesos efectivos, normalización, duración, curva bruta, curva suavizada y todos los candidatos (propuestos y rechazados, ordenados por posición) con su intervalo, núcleo, segundos del evento, puntuación, nivel, motivo, desglose, familias y advertencias.
+
+Se excluyen `generacion_id`, `video_id`, `trabajo_id`, los ids de las filas de análisis, `creado`, las rutas y el texto de la razón. Todo flotante se redondea a seis decimales antes de serializar. `-0.0` se escribe como `0.0` y un valor no finito como `null`.
+
+**Cambio de migración.** La migración 0007 se modificó en lugar de añadir una 0008, porque no estaba aplicada en ninguna base que debamos conservar: `data/clipperai.db` y las seis copias de `data/backups/` están en la versión 4 o inferior y no tienen las tablas `generaciones` ni `candidatos` (verificado en modo de solo lectura). La migración está en el commit `a4f84c8`, pero no se aplicó en otro equipo del que haya constancia. Si apareciera una base con la 0007 aplicada, este cambio no debe aplicarse sobre ella: habría que crear una migración posterior aditiva.
+
+La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_ms`, `nucleo_fin_ms` y `segundos_evento_json` a `candidatos` (D-072).
+
+**Consecuencias.** La huella lógica no reemplaza a `archivo_sha256`. Cambia si cambia el perfil, la versión del algoritmo, las entradas o cualquier candidato. No cambia entre dos generaciones con el mismo resultado, aunque su archivo difiera en id y fecha. Se puede comparar entre videos distintos con las mismas señales, porque no incluye `video_id`.
+
+---
+
+## D-074. Archivo de características comprimido con gzip
+
+**Fecha:** Revisión posterior al scoring, aprobada por el usuario (D-R5).
+**Estado:** Implementada.
+
+**Decisión.** El archivo de características se guarda como `work/<video_id>/scoring/<generacion_id>.json.gz`: el mismo JSON canónico de D-070, comprimido con gzip nivel 6. No se elimina ninguna señal ni se reduce la resolución temporal. Las señales originales de audio y video siguen completas.
+
+- **Recuperación exacta.** `descomprimir(almacenado)` devuelve los mismos bytes que se comprimieron. Hay una prueba que lo comprueba contra el documento original.
+- **Integridad.** `archivo_sha256` es el SHA-256 del archivo tal como está en disco. gzip, además, verifica su CRC32 y su tamaño al descomprimir.
+- **Determinismo.** La cabecera no lleva fecha ni nombre (`mtime=0`). Con la misma versión de zlib, los mismos bytes lógicos dan los mismos bytes comprimidos. Una versión distinta de zlib puede producir otros bytes comprimidos con el mismo contenido. Por eso la equivalencia entre generaciones se comprueba con la huella lógica (D-073) y no con el archivo.
+- **Escritura.** Se escribe en `*.tmp` y se renombra con `os.replace`, como antes.
+
+**Medido.** En el fragmento de 5 minutos, gzip dejó el archivo en el 28 % del tamaño original (informe de revisión, sección 5). En el video sintético de 60 s usado para probar el instrumento, el 27 %. Ninguna de las dos cifras es una medición del video completo.
+
+**Consecuencias.** Un archivo ya no se puede leer con un editor de texto sin descomprimirlo. Leerlo desde código usa `almacenamiento.leer_documento`.
+
+---
+
+## D-075. Limpieza de archivos de scoring y coherencia con la base
+
+**Fecha:** Revisión posterior al scoring, aprobada por el usuario (D-R6, D-R7).
+**Estado:** Implementada. Confirmación de borrado en el backend y eliminación lógica: no implementadas (ver abajo).
+
+**Decisión.** La base de datos es la fuente de verdad. Los archivos son derivados.
+
+1. **Al eliminar un video**, la base cambia en una transacción (video, análisis, generaciones y candidatos en cascada). Con la transacción confirmada se borran los archivos de `work/<id>/scoring` y las miniaturas. Se borran uno por uno: un archivo que falla no impide borrar los demás. El borrado solo toca `*.json.gz` y `*.tmp`, no sigue enlaces ni junctions, y quita los directorios si quedan vacíos. El original no se toca.
+2. **Si un borrado falla**, se registra una advertencia con el número de archivos. La eliminación responde 204 porque la base ya está confirmada. Los archivos quedan huérfanos sin ninguna fila que apunte a ellos.
+3. **Al arrancar el backend** se barre `work/<número>/scoring`:
+   - En un video que ya no existe, se borran todos sus archivos propios, sin periodo de gracia.
+   - En un video que existe, se borra un archivo que ninguna generación registra, o un `*.tmp`, si lleva más de una hora sin modificarse. Los recientes se conservan porque pueden ser de una escritura en curso.
+   - Un archivo registrado nunca se borra por el barrido.
+4. **Si el proceso muere** entre escribir el archivo y confirmar la transacción, el archivo queda sin fila y el barrido lo retira cuando cumple la hora de gracia. Si muere antes de escribirlo, la transacción se deshace y no queda nada.
+
+**Garantías.**
+
+- Una fila de generación nunca queda sin archivo por el borrado normal de un video: ambos se eliminan.
+- Un archivo huérfano no es corrupción de datos. Ocupa disco hasta el siguiente arranque.
+- Un archivo borrado o alterado fuera de la aplicación se detecta con `integridad` = `ausente` o `alterado`. No se repara solo.
+- Un borrado confirmado en la base no se puede deshacer. No hay papelera ni eliminación lógica.
+
+**No implementado.**
+
+- *Tabla de archivos pendientes de borrar.* El barrido de arranque cubre el mismo caso sin un cambio de esquema, porque el criterio de huérfano sale de la base. La ventana de huérfanos dura hasta el siguiente arranque.
+- *Confirmación en el backend.* `window.confirm` solo protege contra un clic accidental en la interfaz. El backend ya exige token de sesión, `Origin` y `Host` válidos, y rechaza con 409 un borrado con trabajos activos. Un cliente local con el token puede borrar un video sin confirmar. Con estos controles, y como el original nunca se toca y los análisis se pueden repetir, no se añadió un paso de confirmación. Lo que no se puede repetir son las generaciones y las revisiones de candidatos. Si el flujo de revisión se habilita, hay que revisar esta decisión: un token de confirmación efímero o la eliminación lógica con periodo de gracia.
+- El mensaje de `window.confirm` se corrigió para nombrar lo que se pierde: análisis, generaciones y candidatos.
+
+---
+
+## D-076. Rechazos: resumen por generación y muestra limitada
+
+**Fecha:** Medición real del MVP, aprobada por el usuario.
+**Estado:** Implementada en la migración 0007 (aún no aplicada a ninguna base conservada; ver D-073).
+
+**Decisión.** No existía una estructura que guardara el conteo y las estadísticas de los rechazos sin una fila por cada uno, así que se añadió la columna `generaciones.rechazos_resumen_json` en la migración 0007, sin crear una migración nueva.
+
+- `rechazos_resumen_json` guarda el total, y por cada motivo la cantidad, el mínimo, el máximo, la media y los percentiles 50, 90 y 99 de la puntuación del evento, más las mismas estadísticas globales.
+- En `candidatos` solo se guardan como fila los **propuestos** y, de los rechazados, los 5 de mayor puntuación de cada motivo (los más cercanos a pasar, que son los más útiles para diagnosticar). El resto queda solo en el resumen.
+- Un rechazo sigue siendo `origen = 'rechazado'` con su motivo. Nunca se convierte en candidato publicable.
+- El resumen forma parte del archivo de características y de la huella lógica (D-073).
+- `candidatos_rechazados` en la API es el total real. `rechazos_guardados_como_muestra` es el número de filas guardadas.
+
+**Consecuencia.** Un rechazo individual fuera de la muestra no se puede consultar. Se conserva su puntuación solo como parte de las estadísticas. Se puede recalcular entero con las entradas y el perfil, porque la generación es reproducible.
+
+---
+
+## D-077. Revisión humana de candidatos
+
+**Fecha:** Flujo de revisión, aprobado por el usuario.
+**Estado:** Implementada en backend y frontend. Migración 0008. Probada por API y en build; pendiente de prueba en navegador.
+
+**Decisión.**
+- Solo los candidatos propuestos se revisan. Los rechazos son estadísticos y responden 409.
+- Cada decisión se guarda en `revisiones` (historial inmutable, con trigger que impide UPDATE). El estado vigente se mantiene en `candidatos.estado_revision`, que ya existía.
+- Cada petición de decisión incluye `estado_esperado`, el estado que la persona vio. Si no coincide, o si la decisión ya estaba aplicada, el backend responde 409 y no registra nada.
+- La generación no cambia al revisar. Su huella lógica y su hash de archivo siguen iguales.
+- El proxy del frontend solo reenvía las rutas nuevas que están en la lista blanca de `destinos.ts`.
+
+**Consecuencias.** Un rechazo individual no se puede revisar, solo su resumen y una muestra. El historial se borra con el video, como el resto de datos derivados.

@@ -15,7 +15,7 @@ export const TIPOS_SENAL_PERMITIDOS = [
 ] as const;
 
 /** Tipos de valor que admite un parámetro de consulta. Ninguno admite signo ni decimales. */
-export type TipoParametro = "entero_positivo" | "entero_no_negativo" | "tipo_senal";
+export type TipoParametro = "entero_positivo" | "entero_no_negativo" | "tipo_senal" | "origen_candidato";
 
 const VALIDADORES: Readonly<Record<TipoParametro, (valor: string) => boolean>> = {
   /** Entero positivo sin ceros a la izquierda. */
@@ -24,6 +24,8 @@ const VALIDADORES: Readonly<Record<TipoParametro, (valor: string) => boolean>> =
   entero_no_negativo: (valor) => /^(0|[1-9]\d{0,9})$/.test(valor),
   /** Uno de los tipos del vocabulario cerrado. */
   tipo_senal: (valor) => (TIPOS_SENAL_PERMITIDOS as readonly string[]).includes(valor),
+  /** Origen de un candidato: propuesto o rechazado. */
+  origen_candidato: (valor) => valor === "propuesto" || valor === "rechazado",
 };
 
 export type MetodoPermitido = "GET" | "POST" | "DELETE";
@@ -55,6 +57,11 @@ const DESTINOS_PERMITIDOS: readonly DestinoPermitido[] = [
   { metodo: "GET", patron: /^videos\/\d+$/ },
   { metodo: "DELETE", patron: /^videos\/\d+$/ },
   { metodo: "GET", patron: /^videos\/\d+\/stream$/ },
+  { metodo: "GET", patron: /^videos\/\d+\/generaciones$/ },
+  { metodo: "GET", patron: /^generaciones\/\d+$/ },
+  { metodo: "GET", patron: /^generaciones\/\d+\/candidatos$/, parametros: { origen: "origen_candidato" } },
+  { metodo: "GET", patron: /^candidatos\/\d+\/revisiones$/ },
+  { metodo: "POST", patron: /^candidatos\/\d+\/revisiones$/ },
   { metodo: "GET", patron: /^jobs\/\d+$/ },
   { metodo: "POST", patron: /^jobs\/\d+\/cancelacion$/ },
   { metodo: "GET", patron: new RegExp(`^videos\\/\\d+\\/analisis$`) },

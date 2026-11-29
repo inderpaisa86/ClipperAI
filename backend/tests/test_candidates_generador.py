@@ -33,6 +33,9 @@ def _evaluacion(inicio, fin, puntuacion=60.0, motivos=()):
         nivel_audio_max_db=-10.0,
         silencio_fraccion=0.0,
         escenas_inicio_s=(),
+        nucleo_inicio_s=inicio,
+        nucleo_fin_s=fin,
+        segundos_evento=tuple(range(inicio, min(fin, inicio + 5))),
     )
 
 
@@ -47,7 +50,7 @@ def test_picos_separados_menos_de_diez_segundos_se_reducen_al_mayor():
 
 def test_una_curva_plana_no_genera_candidatos():
     propuestos, rechazados = generador.generar(
-        np.zeros(240), lambda a, b: _evaluacion(a, b), _sin_pausas(240), GAMING
+        np.zeros(240), lambda a, b, n: _evaluacion(a, b), _sin_pausas(240), GAMING
     )
     assert propuestos == [] and rechazados == []
 
@@ -68,7 +71,7 @@ def test_la_expansion_no_sale_del_video_en_los_extremos():
 def test_un_rechazo_por_diversidad_queda_registrado_y_no_se_descarta_del_todo():
     curva = _curva(picos=((60, 80, 4), (150, 70, 4)))
 
-    def evaluar(a, b):
+    def evaluar(a, b, n):
         return _evaluacion(a, b, motivos=(MOTIVO_DIVERSIDAD,))
 
     propuestos, rechazados = generador.generar(curva, evaluar, _sin_pausas(240), GAMING)
@@ -80,7 +83,7 @@ def test_un_rechazo_por_diversidad_queda_registrado_y_no_se_descarta_del_todo():
 def test_intervalos_muy_solapados_se_marcan_como_redundantes():
     curva = _curva(picos=((60, 90, 6), (72, 88, 6)))
     propuestos, rechazados = generador.generar(
-        curva, lambda a, b: _evaluacion(a, b), _sin_pausas(240), GAMING
+        curva, lambda a, b, n: _evaluacion(a, b), _sin_pausas(240), GAMING
     )
     assert len(propuestos) == 1
     assert any(r.motivo in (generador.MOTIVO_REDUNDANTE, generador.MOTIVO_SEPARACION) for r in rechazados)
@@ -90,7 +93,7 @@ def test_el_maximo_de_candidatos_se_respeta_y_el_resto_queda_registrado():
     perfil = GAMING.model_copy(update={"maximo_candidatos": 1})
     curva = _curva(n=400, picos=((50, 90, 3), (150, 85, 3), (260, 80, 3)))
     propuestos, rechazados = generador.generar(
-        curva, lambda a, b: _evaluacion(a, b, puntuacion=70.0), _sin_pausas(400), perfil
+        curva, lambda a, b, n: _evaluacion(a, b, puntuacion=70.0), _sin_pausas(400), perfil
     )
     assert len(propuestos) == 1
     assert any(r.motivo == generador.MOTIVO_LIMITE for r in rechazados)
@@ -100,7 +103,7 @@ def test_un_pico_bajo_el_umbral_minimo_del_perfil_se_rechaza_por_puntuacion():
     curva = _curva(picos=((60, 90, 3),))
 
     propuestos, rechazados = generador.generar(
-        curva, lambda a, b: _evaluacion(a, b, puntuacion=10.0), _sin_pausas(240), GAMING
+        curva, lambda a, b, n: _evaluacion(a, b, puntuacion=10.0), _sin_pausas(240), GAMING
     )
     assert propuestos == []
     assert [r.motivo for r in rechazados] == [generador.MOTIVO_UMBRAL]
@@ -127,8 +130,8 @@ def test_el_nivel_sigue_los_umbrales_del_perfil():
 
 def test_la_generacion_es_determinista():
     curva = _curva(picos=((40, 90, 3), (120, 80, 3), (200, 70, 3)))
-    primero = generador.generar(curva, lambda a, b: _evaluacion(a, b), _sin_pausas(240), GAMING)
-    segundo = generador.generar(curva, lambda a, b: _evaluacion(a, b), _sin_pausas(240), GAMING)
+    primero = generador.generar(curva, lambda a, b, n: _evaluacion(a, b), _sin_pausas(240), GAMING)
+    segundo = generador.generar(curva, lambda a, b, n: _evaluacion(a, b), _sin_pausas(240), GAMING)
     assert [(c.evaluacion.inicio_s, c.evaluacion.fin_s) for c in primero[0]] == [
         (c.evaluacion.inicio_s, c.evaluacion.fin_s) for c in segundo[0]
     ]

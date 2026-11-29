@@ -1,6 +1,7 @@
 """Generación de candidatos a partir de la curva de puntuación (sección 8.2 del diseño). Funciones puras.
 
 Ningún rechazo borra nada: cada intervalo descartado vuelve con su motivo, para poder revisarlo (D-068).
+Los picos se buscan sin umbral: la puntuación del evento (D-072) decide si pasan `umbral_minimo`.
 La evaluación de cada intervalo (diversidad, puertas, puntuación) llega como función, así este módulo no
 depende de cómo se calcula.
 """
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from app.modules.scoring.puertas import Evaluacion
-from app.modules.scoring.puntuacion import DISTANCIA_MINIMA_PICOS_S
+from app.modules.scoring.puntuacion import DISTANCIA_MINIMA_PICOS_S, PISO_PICOS
 from app.perfiles.modelo import Niveles, Perfil
 
 MOTIVO_UMBRAL = "umbral_minimo"
@@ -64,17 +65,45 @@ def picos(curva: np.ndarray, umbral: float) -> list[int]:
     return elegidos
 
 
-def expandir(curva: np.ndarray, pico: int, perfil: Perfil) -> tuple[int, int]:
-    """Intervalo [inicio, fin) alrededor del pico: sigue mientras la curva supere la mitad del pico,
-    añade el contexto del perfil y se ajusta a la duración permitida."""
-    n = len(curva)
+def nucleo_de(curva: np.ndarray, pico: int, desde: int, hasta: int) -> tuple[int, int]:
+    """Núcleo [inicio, fin) del evento: segundos contiguos al pico con curva mayor o igual que la mitad del pico.
+
+    `desde` y `hasta` acotan el núcleo para que no invada el de un pico vecino (D-072).
+    """
     umbral_relativo = FRACCION_EXPANSION * curva[pico]
     a = pico
-    while a > 0 and curva[a - 1] >= umbral_relativo:
+    while a > desde and curva[a - 1] >= umbral_relativo:
         a -= 1
     b = pico + 1
-    while b < n and curva[b] >= umbral_relativo:
+    while b < hasta and curva[b] >= umbral_relativo:
         b += 1
+    return a, b
+
+
+def limites_de_nucleos(curva: np.ndarray, elegidos: list[int]) -> dict[int, tuple[int, int]]:
+    """Límites [desde, hasta) del núcleo de cada pico: el valle entre picos vecinos reparte los segundos.
+
+    El valle es el segundo de menor valor entre dos picos (el primero si hay empate). Pertenece al pico de la
+    izquierda; el de la derecha empieza en el segundo siguiente. Los núcleos nunca comparten un segundo.
+    """
+    ordenados = sorted(elegidos)
+    valles = []
+    for izquierda, derecha in zip(ordenados, ordenados[1:]):
+        valle = izquierda + int(np.argmin(curva[izquierda : derecha + 1]))
+        valles.append(min(valle, derecha - 1))
+    limites = {}
+    for i, pico in enumerate(ordenados):
+        desde = 0 if i == 0 else valles[i - 1] + 1
+        hasta = len(curva) if i == len(ordenados) - 1 else valles[i] + 1
+        limites[pico] = (desde, hasta)
+    return limites
+
+
+def expandir(curva: np.ndarray, pico: int, perfil: Perfil) -> tuple[int, int]:
+    """Intervalo de salida [inicio, fin) alrededor del pico: su núcleo, más el contexto del perfil, ajustado a
+    la duración permitida. No interviene en la puntuación del evento (D-072)."""
+    n = len(curva)
+    a, b = nucleo_de(curva, pico, 0, n)
     a = max(0, a - round(perfil.contexto.antes_s))
     b = min(n, b + round(perfil.contexto.despues_s))
     minima = round(perfil.duracion_clip.minima_s)
@@ -88,7 +117,6 @@ def expandir(curva: np.ndarray, pico: int, perfil: Perfil) -> tuple[int, int]:
         if b - a < minima:
             a = max(0, b - minima)
     return a, b
-
 
 def ajustar_inicio(inicio: int, pausa: np.ndarray) -> int:
     """Retrocede el inicio hasta 3 s para caer en un segundo de pausa, si lo hay."""
@@ -131,7 +159,7 @@ def _conflicto(evaluacion: Evaluacion, aceptados: list[Evaluacion], separacion_m
 
 def generar(
     curva_suave: np.ndarray,
-    evaluar: Callable[[int, int], Evaluacion],
+    evaluar: Callable[[int, int, tuple[int, int]], Evaluacion],
     pausa: np.ndarray,
     perfil: Perfil,
 ) -> tuple[list[Candidato], list[Rechazado]]:
@@ -139,10 +167,12 @@ def generar(
         return [], []
     rechazados: list[Rechazado] = []
     evaluados: list[Evaluacion] = []
-    for pico in picos(curva_suave, perfil.umbral_minimo):
+    elegidos = picos(curva_suave, PISO_PICOS)
+    limites = limites_de_nucleos(curva_suave, elegidos)
+    for pico in elegidos:
         a, b = expandir(curva_suave, pico, perfil)
         a = ajustar_inicio(a, pausa)
-        evaluacion = evaluar(a, b)
+        evaluacion = evaluar(a, b, nucleo_de(curva_suave, pico, *limites[pico]))
         if evaluacion.motivos_rechazo:
             rechazados.append(Rechazado(a, b, evaluacion.motivos_rechazo[0], evaluacion))
         elif evaluacion.puntuacion < perfil.umbral_minimo:

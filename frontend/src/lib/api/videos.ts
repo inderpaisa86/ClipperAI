@@ -5,6 +5,10 @@ export function listarVideos(proyectoId: number): Promise<Video[]> {
   return solicitarApi<Video[]>(`videos?proyecto_id=${proyectoId}`);
 }
 
+export function obtenerVideo(videoId: number): Promise<Video> {
+  return solicitarApi<Video>(`videos/${videoId}`);
+}
+
 export function importarVideo(proyectoId: number, origen: OrigenVideo): Promise<Video> {
   return solicitarApi<Video>("videos", {
     metodo: "POST",

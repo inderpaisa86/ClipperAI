@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.core.rutas import RaizDatos
 from app.db.conexion import obtener_conexion
-from app.modules.candidates import service
+from app.modules.candidates import revision, service
 from app.perfiles.modelo import PATRON_ID, Perfil, hash_configuracion
 
 router = APIRouter(tags=["candidatos"])
@@ -16,6 +16,14 @@ router = APIRouter(tags=["candidatos"])
 
 class CrearGeneracion(BaseModel):
     perfil_id: str = Field(pattern=PATRON_ID)
+
+
+class CrearRevision(BaseModel):
+    """Decisión humana sobre un candidato. `estado_esperado` es el estado que la persona tenía a la vista."""
+
+    decision: Literal["pendiente", "aceptado", "descartado"]
+    estado_esperado: Literal["pendiente", "aceptado", "descartado"]
+    comentario: str | None = Field(default=None, max_length=revision.LONGITUD_MAXIMA_COMENTARIO)
 
 
 class TrabajoGeneracion(BaseModel):
@@ -80,3 +88,20 @@ def listar_candidatos(
     conexion: sqlite3.Connection = Depends(obtener_conexion),
 ):
     return service.candidatos(conexion, generacion_id, origen)
+
+
+@router.post("/candidatos/{candidato_id}/revisiones", status_code=201)
+def revisar_candidato(
+    cuerpo: CrearRevision,
+    candidato_id: int = Path(gt=0),
+    conexion: sqlite3.Connection = Depends(obtener_conexion),
+):
+    return revision.revisar(conexion, candidato_id, cuerpo.decision, cuerpo.estado_esperado, cuerpo.comentario)
+
+
+@router.get("/candidatos/{candidato_id}/revisiones")
+def historial_de_revisiones(
+    candidato_id: int = Path(gt=0),
+    conexion: sqlite3.Connection = Depends(obtener_conexion),
+):
+    return revision.historial(conexion, candidato_id)

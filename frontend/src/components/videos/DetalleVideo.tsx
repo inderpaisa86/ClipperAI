@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { urlStreamVideo } from "@/lib/api/videos";
@@ -17,7 +18,7 @@ export function DetalleVideo({ video, onEliminar }: Props) {
 
   function confirmarEliminacion() {
     const confirmado = window.confirm(
-      "Se eliminará el registro del video en ClipperAI. El archivo original no se modificará ni se borrará. ¿Desea continuar?",
+      "Se eliminará el registro del video en ClipperAI, junto con sus análisis, sus generaciones, sus candidatos y sus revisiones. Esto no se puede deshacer. El archivo original no se modificará ni se borrará. ¿Desea continuar?",
     );
     if (confirmado) {
       onEliminar(video);
@@ -79,6 +80,9 @@ export function DetalleVideo({ video, onEliminar }: Props) {
       </dl>
 
       <div className="fila-acciones">
+        <Link className="boton" href={`/proyectos/${video.proyecto_id}/videos/${video.id}/revision`}>
+          Revisar candidatos
+        </Link>
         <button className="boton peligro" type="button" onClick={confirmarEliminacion}>
           Eliminar registro
         </button>

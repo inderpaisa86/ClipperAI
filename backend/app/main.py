@@ -29,6 +29,7 @@ from app.jobs.router import router as router_trabajos
 from app.jobs.worker import Worker
 from app.modules.analisis import service as analisis
 from app.modules.analisis.router import router as router_analisis
+from app.modules.candidates import service as candidatos
 from app.modules.candidates.router import router as router_candidatos
 from app.perfiles.cargador import cargar_perfiles
 from app.modules.projects.router import router as router_proyectos
@@ -42,11 +43,15 @@ log = logging.getLogger("clipperai")
 
 
 def _limpiar_huerfanos(conexion, raiz: RaizDatos) -> None:
-    """Retira miniaturas de videos eliminados. Un fallo se registra y no impide arrancar."""
+    """Retira miniaturas y archivos de características huérfanos. Un fallo se registra y no impide arrancar."""
     try:
         analisis.limpiar_derivados_huerfanos(conexion, raiz)
     except Exception:  # noqa: BLE001 - la limpieza nunca debe impedir que la aplicación arranque
         log.warning("La limpieza de miniaturas huérfanas falló al arrancar.")
+    try:
+        candidatos.limpiar_derivados_huerfanos(conexion, raiz)
+    except Exception:  # noqa: BLE001 - igual que arriba
+        log.warning("La limpieza de archivos de características huérfanos falló al arrancar.")
 
 
 def crear_aplicacion(configuracion: Configuracion | None = None) -> FastAPI:
