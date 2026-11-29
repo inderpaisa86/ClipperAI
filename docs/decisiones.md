@@ -984,3 +984,31 @@ Reglas:
 - `DatosAnalisis` (módulo `videos`) expone `tiene_video`, `ancho` y `alto` para el analizador. Son lectura de datos del video, sin cambios en su tabla.
 
 **Consecuencias.** `POST /analisis` inicia dos trabajos cuando el video tiene audio y video. Las pruebas que contaban trabajos ahora cuentan solo los de audio, porque ese era su propósito.
+
+---
+
+## D-063. Trazabilidad de ejecuciones: parámetros, huella y métricas
+
+**Fecha:** Plan definitivo del MVP, Hito A.
+**Estado:** Implementada. Migración 0006.
+
+**Decisión.**
+
+- La migración `0006_trazabilidad_analisis.sql` añade a `analisis` tres columnas anulables: `parametros_json`, `parametros_hash` (SHA-256 del JSON canónico) y `metricas_json`. Solo hace `ADD COLUMN`, así que no reconstruye tablas ni cambia las filas existentes, que quedan con valores nulos.
+- Cada análisis nuevo guarda sus parámetros al reservarse: `parametros_analisis()` en el módulo de audio y `ParametrosVision` en el visual. Un nuevo análisis reemplaza los parámetros anteriores y borra `metricas_json`.
+- El umbral de silencio, calculado por video, se guarda en `metricas_json` como `umbral_silencio_db`. Se escribe en la misma transacción que las señales consolidadas.
+- No se cambian las versiones de los analizadores (`1.0.0`). Subirlas invalidaría los análisis existentes, así que queda como decisión aparte.
+- Revertir la migración se hace restaurando la copia de seguridad previa en `data/backups/`.
+
+**Consecuencias.** Los análisis anteriores a la migración no tienen parámetros ni umbral registrados. Los nuevos sí. La API de consulta de análisis no cambia: sus respuestas no incluyen estos campos.
+
+---
+
+## D-064. Significado nominal de `confianza`
+
+**Fecha:** Plan definitivo del MVP, Hito A.
+**Estado:** Aprobada en la revisión del plan.
+
+**Decisión.** El campo `confianza` de una señal es un valor nominal y constante por método. Indica la fiabilidad típica del método, no la probabilidad de que un intervalo concreto sea correcto. Ningún scoring, selección ni revisión debe interpretarlo como probabilidad de acierto.
+
+**Consecuencias.** El contrato (`plugins/contrato.py`) y `docs/senales.md` documentan este significado. Los valores actuales no cambian. Una medida de confianza real requiere evaluación con etiquetas humanas, y queda fuera del MVP.

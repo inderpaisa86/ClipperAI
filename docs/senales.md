@@ -9,6 +9,11 @@ Reglas comunes:
 - Todos los tiempos son enteros en milisegundos (D-033).
 - `valor` y `confianza` están entre 0 y 1.
 - Un intervalo `[inicio_ms, fin_ms]` puede tener duración cero. Una medida puntual se guarda con `inicio_ms = fin_ms`.
+- `confianza` es **nominal**: un valor fijo por método que indica su fiabilidad típica. **No es una probabilidad de
+  acierto** de un intervalo concreto. Ninguna decisión de selección o puntuación debe tratarla como tal (D-064).
+- Cada ejecución guarda sus parámetros en `analisis.parametros_json` y su huella en `analisis.parametros_hash`. El
+  umbral de silencio calculado para el video se guarda en `analisis.metricas_json` como `umbral_silencio_db` (D-063).
+  Las ejecuciones anteriores a la migración 0006 tienen esos campos nulos.
 
 ## Señales de audio (analizador `audio`, versión 1.0.0)
 

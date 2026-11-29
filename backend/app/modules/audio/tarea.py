@@ -13,7 +13,7 @@ from app.jobs import service as trabajos
 from app.jobs.service import ReclamoPerdido, TrabajoCancelado
 from app.modules.analisis import service as analisis
 from app.modules.audio import analizador, energia
-from app.modules.audio.senales import PuntoEnergia, TIPO_ENERGIA, consolidar
+from app.modules.audio.senales import PuntoEnergia, TIPO_ENERGIA, consolidar_con_metricas
 from app.modules.audio.service import (
     DURACION_SEGMENTO_MS,
     TIPO_SEGMENTO_CONSOLIDACION,
@@ -105,7 +105,7 @@ def _procesar(ctx: "ContextoTrabajo", video_id: int, analisis_id: int) -> None:
         )
         for fila in filas
     ]
-    senales = consolidar(puntos)
+    senales, metricas = consolidar_con_metricas(puntos)
     trabajos.confirmar_segmento(
         conexion,
         ctx.trabajo_id,
@@ -116,7 +116,7 @@ def _procesar(ctx: "ContextoTrabajo", video_id: int, analisis_id: int) -> None:
         None,
         analizador.VERSION,
         persistir=lambda conexion_trabajo: analisis.completar_consolidacion(
-            conexion_trabajo, analisis_id, senales, analizador.VERSION
+            conexion_trabajo, analisis_id, senales, analizador.VERSION, metricas
         ),
     )
     ctx.progreso(100)

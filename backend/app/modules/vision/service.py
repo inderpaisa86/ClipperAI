@@ -1,5 +1,6 @@
 """Inicio del análisis visual de un video. Lo llama código del servidor, no un cliente HTTP."""
 import sqlite3
+from dataclasses import asdict
 
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.jobs import service as trabajos
@@ -57,6 +58,11 @@ def iniciar_analisis(conexion: sqlite3.Connection, video_id: int) -> int:
         {"video_id": video_id, "analizador": analizador.IDENTIFICADOR},
         planificar_segmentos(datos.duracion_ms, PARAMETROS_POR_DEFECTO.duracion_segmento_ms),
         al_insertar=lambda conexion_trabajo, trabajo_id: analisis.reservar_para_trabajo(
-            conexion_trabajo, video_id, analizador.IDENTIFICADOR, analizador.VERSION, trabajo_id
+            conexion_trabajo,
+            video_id,
+            analizador.IDENTIFICADOR,
+            analizador.VERSION,
+            trabajo_id,
+            parametros=asdict(PARAMETROS_POR_DEFECTO),
         ),
     )

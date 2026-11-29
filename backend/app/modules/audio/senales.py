@@ -133,7 +133,13 @@ def senales_de_cambio(puntos: Sequence[PuntoEnergia]) -> list[Senal]:
     return senales
 
 
+def consolidar_con_metricas(puntos: Sequence[PuntoEnergia]) -> tuple[tuple[Senal, ...], dict[str, float]]:
+    """Señales consolidadas y las métricas del video completo, con el umbral de silencio usado (D-063)."""
+    umbral = umbral_adaptativo([punto.nivel_db for punto in puntos])
+    senales = tuple(senales_de_silencio(puntos, umbral) + senales_de_cambio(puntos))
+    return senales, {"umbral_silencio_db": round(umbral, 3)}
+
+
 def consolidar(puntos: Sequence[PuntoEnergia]) -> tuple[Senal, ...]:
     """Silencios y cambios de intensidad calculados con la serie completa del video."""
-    umbral = umbral_adaptativo([punto.nivel_db for punto in puntos])
-    return tuple(senales_de_silencio(puntos, umbral) + senales_de_cambio(puntos))
+    return consolidar_con_metricas(puntos)[0]

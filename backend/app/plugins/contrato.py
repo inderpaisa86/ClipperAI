@@ -52,7 +52,11 @@ def _proporcion(valor: object, nombre: str) -> float:
 class Senal:
     """Valor de un analizador sobre un intervalo de tiempo.
 
-    `valor` es la intensidad de la señal y `confianza` es la seguridad del analizador. Ambos van de 0 a 1.
+    `valor` es la intensidad de la señal y va de 0 a 1.
+
+    `confianza` es un valor nominal y constante por método, de 0 a 1. Indica la fiabilidad típica del método
+    que midió la señal. **No es una probabilidad de acierto** para un intervalo concreto, y no debe usarse como
+    tal en la puntuación ni en la selección de clips (D-064).
     """
 
     tipo: str

@@ -1,7 +1,10 @@
+import hashlib
+import json
 import logging
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.core.rutas import RaizDatos
@@ -270,17 +273,25 @@ def id_analisis(conexion: sqlite3.Connection, video_id: int, identificador: str)
     return int(_exigir_analisis(conexion, video_id, identificador)["id"])
 
 
+def canonico_y_hash(parametros: Mapping[str, Any]) -> tuple[str, str]:
+    """JSON canónico (claves ordenadas, sin espacios) y su SHA-256. Mismos parámetros, mismo resultado."""
+    texto = json.dumps(parametros, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return texto, hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
 def reservar_para_trabajo(
     conexion: sqlite3.Connection,
     video_id: int,
     identificador: str,
     version: str,
     trabajo_id: int,
+    parametros: Mapping[str, Any] | None = None,
 ) -> int:
     """Marca el análisis como en curso dentro de la transacción que crea su trabajo.
 
     Lo llama `jobs.service.crear` a través de `al_insertar`. Si el análisis ya tiene un trabajo activo,
     lanza Conflicto y no se crea ningún trabajo. Con otra versión, borra los resultados previos (D-015).
+    `parametros` se guarda con la ejecución para poder reproducirla (D-063).
     """
     _exigir_video(conexion, video_id)
     ahora = trabajos.ahora_iso()
@@ -294,6 +305,9 @@ def reservar_para_trabajo(
         if fila["version_analizador"] != version:
             repository.borrar_resultados(conexion, analisis_id)
         repository.reiniciar_analisis(conexion, analisis_id, version, ahora)
+    if parametros is not None:
+        texto, digest = canonico_y_hash(parametros)
+        repository.guardar_trazabilidad(conexion, analisis_id, texto, digest)
     repository.cambiar_estado(conexion, analisis_id, "en_curso", trabajo_id, None, ahora)
     return analisis_id
 
@@ -333,11 +347,13 @@ def completar_consolidacion(
     analisis_id: int,
     senales: Sequence[Senal],
     version: str,
+    metricas: Mapping[str, Any] | None = None,
 ) -> None:
-    """Escribe las señales consolidadas y marca el análisis como completado.
+    """Escribe las señales consolidadas, sus métricas globales y marca el análisis como completado.
 
     No abre transacción propia: la abre `jobs.service.confirmar_segmento`, que también marca el
     segmento de consolidación como completado. Así el análisis queda completo solo si todo se confirma.
+    `metricas` guarda valores del video completo, como el umbral de silencio (D-063).
     """
     fila = repository.obtener_por_id(conexion, analisis_id)
     if fila is None:
@@ -351,6 +367,8 @@ def completar_consolidacion(
             for senal in senales
         ],
     )
+    if metricas is not None:
+        repository.guardar_metricas(conexion, analisis_id, canonico_y_hash(metricas)[0])
     repository.cambiar_estado(
         conexion, analisis_id, "completado", fila["trabajo_id"], None, trabajos.ahora_iso()
     )

@@ -179,3 +179,25 @@ def borrar_analisis_de_video(conexion: sqlite3.Connection, video_id: int) -> int
     """Borra los análisis del video. Sus señales y fotogramas se borran en cascada."""
     cursor = conexion.execute("DELETE FROM analisis WHERE video_id = ?", (video_id,))
     return cursor.rowcount
+
+
+def guardar_trazabilidad(
+    conexion: sqlite3.Connection,
+    analisis_id: int,
+    parametros_json: str | None,
+    parametros_hash: str | None,
+) -> int:
+    """Registra la configuración de una ejecución y limpia las métricas de la anterior."""
+    cursor = conexion.execute(
+        "UPDATE analisis SET parametros_json = ?, parametros_hash = ?, metricas_json = NULL WHERE id = ?",
+        (parametros_json, parametros_hash, analisis_id),
+    )
+    return cursor.rowcount
+
+
+def guardar_metricas(conexion: sqlite3.Connection, analisis_id: int, metricas_json: str) -> int:
+    cursor = conexion.execute(
+        "UPDATE analisis SET metricas_json = ? WHERE id = ?",
+        (metricas_json, analisis_id),
+    )
+    return cursor.rowcount

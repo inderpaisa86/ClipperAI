@@ -5,7 +5,8 @@ import sqlite3
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.jobs import service as trabajos
 from app.modules.analisis import service as analisis
-from app.modules.audio import analizador
+from app.modules.audio import analizador, energia
+from app.modules.audio import senales as calculo_senales
 from app.modules.videos import service as videos
 from app.plugins.registro import REGISTRO
 
@@ -13,6 +14,28 @@ TIPO_TRABAJO = "analisis_audio"
 DURACION_SEGMENTO_MS = 60_000  # Múltiplo de 200 ms: las ventanas de energía quedan alineadas entre segmentos.
 TIPO_SEGMENTO_ENERGIA = "energia"
 TIPO_SEGMENTO_CONSOLIDACION = "consolidacion"
+
+
+def parametros_analisis() -> dict[str, float | int]:
+    """Constantes que determinan el resultado del análisis de audio. Se guardan con cada ejecución (D-063).
+
+    Si cambia cualquiera, hay que subir la versión del analizador para que los resultados anteriores
+    se consideren obsoletos (D-015).
+    """
+    return {
+        "duracion_segmento_ms": DURACION_SEGMENTO_MS,
+        "frecuencia_muestreo": energia.FRECUENCIA_MUESTREO,
+        "ventana_ms": energia.VENTANA_MS,
+        "suelo_db": energia.SUELO_DB,
+        "umbral_minimo_db": calculo_senales.UMBRAL_MINIMO_DB,
+        "umbral_maximo_db": calculo_senales.UMBRAL_MAXIMO_DB,
+        "percentil_suelo": calculo_senales.PERCENTIL_SUELO,
+        "margen_sobre_suelo_db": calculo_senales.MARGEN_SOBRE_SUELO_DB,
+        "duracion_minima_silencio_ms": calculo_senales.DURACION_MINIMA_SILENCIO_MS,
+        "profundidad_silencio_completa_db": calculo_senales.PROFUNDIDAD_SILENCIO_COMPLETA_DB,
+        "salto_minimo_db": calculo_senales.SALTO_MINIMO_DB,
+        "salto_completo_db": calculo_senales.SALTO_COMPLETO_DB,
+    }
 
 
 def planificar_segmentos(duracion_ms: int) -> list[tuple[str, int, int, int]]:
@@ -56,6 +79,11 @@ def iniciar_analisis(conexion: sqlite3.Connection, video_id: int) -> int:
         {"video_id": video_id, "analizador": analizador.IDENTIFICADOR},
         planificar_segmentos(datos.duracion_ms),
         al_insertar=lambda conexion_trabajo, trabajo_id: analisis.reservar_para_trabajo(
-            conexion_trabajo, video_id, analizador.IDENTIFICADOR, analizador.VERSION, trabajo_id
+            conexion_trabajo,
+            video_id,
+            analizador.IDENTIFICADOR,
+            analizador.VERSION,
+            trabajo_id,
+            parametros=parametros_analisis(),
         ),
     )
