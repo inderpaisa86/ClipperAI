@@ -126,6 +126,44 @@ export type FormatoExportacion = "original" | "vertical_9_16";
 
 export type EstadoExportacion = "en_cola" | "procesando" | "completado" | "fallido" | "cancelado";
 
+/** Lo que incluiría o incluyó un paquete ZIP. No contiene rutas del equipo. */
+export type ResumenPaquete = {
+  listo: boolean;
+  clips: number;
+  archivos_mp4: number;
+  archivos_texto: number;
+  archivos_total: number;
+  formatos: string[];
+  textos: number;
+  subtitulos: number;
+  bytes_mp4: number;
+  omitidos: {
+    motivo: string;
+    candidato_id: number | null;
+    inicio_ms: number | null;
+    formato: FormatoExportacion | null;
+  }[];
+};
+
+export type Paquete = {
+  id: number;
+  video_id: number;
+  trabajo_id: number | null;
+  candidatos: number[] | null;
+  estado: EstadoExportacion;
+  progreso: number;
+  error: string | null;
+  nombre_descarga: string;
+  archivo_disponible: boolean;
+  archivo_bytes: number | null;
+  archivo_sha256: string | null;
+  resumen: Partial<ResumenPaquete>;
+  creado: string;
+  actualizado: string;
+  /** Solo en la respuesta de una petición: true si ya había un paquete en curso. */
+  existente?: boolean;
+};
+
 export type Exportacion = {
   id: number;
   candidato_id: number;

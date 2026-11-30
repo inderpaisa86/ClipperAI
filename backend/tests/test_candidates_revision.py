@@ -205,6 +205,6 @@ def test_la_migracion_0008_conserva_las_generaciones_existentes(tmp_path):
     with transaccion_inmediata(conexion):
         generacion = service.persistir(conexion, RaizDatos(tmp_path), video, None, calculo)
     antes = service.candidatos(conexion, generacion, None)
-    assert aplicar_migraciones(conexion) == 10
+    assert aplicar_migraciones(conexion) == 11
     assert service.candidatos(conexion, generacion, None) == antes
     assert conexion.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

@@ -50,7 +50,7 @@ def test_migracion_0006_añade_columnas_y_conserva_analisis_existentes(tmp_path)
         )
         conexion.commit()
 
-        assert aplicar_migraciones(conexion) == 10
+        assert aplicar_migraciones(conexion) == 11
 
         assert {"parametros_json", "parametros_hash", "metricas_json"} <= _columnas(conexion)
         fila = conexion.execute(
@@ -68,8 +68,8 @@ def test_migracion_0006_añade_columnas_y_conserva_analisis_existentes(tmp_path)
 def test_migracion_0006_es_idempotente(tmp_path):
     conexion = conectar(tmp_path / "nueva.db")
     try:
-        assert aplicar_migraciones(conexion) == 10
-        assert aplicar_migraciones(conexion) == 10
+        assert aplicar_migraciones(conexion) == 11
+        assert aplicar_migraciones(conexion) == 11
     finally:
         conexion.close()
 

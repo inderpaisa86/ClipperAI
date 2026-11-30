@@ -12,6 +12,7 @@ const CABECERAS_SALIDA = [
   "content-type",
   "content-length",
   "content-range",
+  "content-disposition",
   "accept-ranges",
   "etag",
   "last-modified",

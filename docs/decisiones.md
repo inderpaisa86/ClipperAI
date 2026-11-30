@@ -1301,3 +1301,23 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Las etiquetas (hashtags) salen del perfil, por ejemplo `#gaming` para el perfil gaming, y no nombran personas ni juegos.
 
 **Consecuencias.** Los títulos no hablan de eliminaciones, victorias, enfrentamientos ni conversaciones. Esa información requiere transcripción o un analizador visual, que no existen todavía. Las pruebas comprueban una lista de palabras de suceso. No detectan afirmaciones formuladas con otras palabras.
+## D-082. Paquete de publicación en ZIP
+**Fecha:** Paquete de publicación, implementación autorizada por el usuario.
+**Estado:** Implementada. Migración 0011. Pendiente de aprobación formal del usuario, por ser una decisión nueva.
+**Contexto.** El usuario necesita llevar los clips exportados y sus textos fuera de ClipperAI en un solo archivo. Los MP4 pesan gigabytes, así que el archivo no puede generarse dentro de una petición HTTP ni cargarse en memoria.
+**Decisión.**
+- La generación del ZIP es un trabajo de la cola (empaquetar_publicacion), igual que la exportación. La API crea el trabajo y devuelve id. El frontend consulta el estado cada 2 segundos (D-010).
+- El ZIP se guarda en data/paquetes/<video_id>/<paquete_id>.zip. Se escribe primero en un .tmp del mismo directorio, se renombra con os.replace y solo después el paquete pasa a completado, en la misma transacción que confirma el segmento. Nunca se usa %TEMP%.
+- Entran solo candidatos con estado_revision = aceptado, con exportación completado y archivo presente con el tamaño registrado. Los candidatos descartados no aparecen ni en la vista previa ni en el índice.
+- Los MP4 se copian en bloques de 1 MiB y se guardan sin compresión (ZIP_STORED), porque ya están comprimidos. Cada bloque pasa por SHA-256, que se compara con la huella que dejó la exportación. Si no coincide, el paquete falla y se borra el temporal.
+- El texto de cada clip es la versión vigente de contenidos_clip. El paquete no regenera ni sustituye textos, así que una edición manual se conserva.
+- Subtítulos: ClipperAI no genera SRT, así que la carpeta subtitulos/ no se crea. El índice lo indica.
+- El nombre de descarga es ClipperAI_<proyecto>_<AAAA-MM-DD_HHMM>.zip, con el nombre del proyecto saneado a ASCII. Se guarda en la fila al crear el paquete.
+- Un paquete activo (en cola o en curso) es único por video. Pedir otro devuelve el existente.
+- Al eliminar un video, se borran sus ZIP y se rechaza la eliminación si hay un paquete en curso.
+- El proxy reenvía Content-Disposition para que el navegador conserve el nombre del archivo.
+**Alternativas descartadas.**
+- Generar el ZIP en la petición HTTP. Bloquea la API durante minutos con archivos grandes y no tiene recuperación.
+- Guardar el ZIP en %TEMP%. Windows puede borrarlo y no pertenece al directorio de datos.
+- Regenerar el texto en el momento de empaquetar. Sustituiría ediciones manuales.
+**Consecuencias.** Cada paquete ocupa espacio en disco hasta que se elimine el video. Los temporales que queden tras un cierre abrupto del proceso no se limpian todavía.

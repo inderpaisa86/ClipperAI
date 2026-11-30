@@ -21,6 +21,7 @@ import {
 } from "@/lib/exportacion/estado";
 import { formatearTiempoMs } from "@/components/revision/revision";
 import { PanelContenido } from "@/components/contenido/PanelContenido";
+import { PaquetePublicacion } from "@/components/exportacion/PaquetePublicacion";
 
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
@@ -283,6 +284,8 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
           )}
         </>
       )}
+
+      <PaquetePublicacion videoId={videoId} seleccion={[...seleccion]} exportaciones={exportaciones} />
 
       <h3 className="titulo-historial">Exportaciones de este video</h3>
       {exportaciones.length === 0 ? (
