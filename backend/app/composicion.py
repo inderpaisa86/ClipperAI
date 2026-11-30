@@ -15,6 +15,8 @@ from app.modules.exportacion import service as servicio_exportacion
 from app.modules.exportacion import tarea as tarea_exportacion
 from app.modules.paquetes import service as servicio_paquetes
 from app.modules.paquetes import tarea as tarea_paquetes
+from app.modules.transcripcion import service as servicio_transcripcion
+from app.modules.transcripcion import tarea as tarea_transcripcion
 from app.modules.vision import analizador as analizador_video
 from app.modules.vision import service as servicio_video
 from app.modules.vision import tarea as tarea_video
@@ -44,6 +46,11 @@ def registrar() -> None:
         servicio_paquetes.TIPO_TRABAJO,
         tarea_paquetes.empaquetar,
         al_terminar=tarea_paquetes.al_terminar,
+    )
+    tareas.registrar(
+        servicio_transcripcion.TIPO_TRABAJO,
+        tarea_transcripcion.transcribir,
+        al_terminar=tarea_transcripcion.al_terminar,
     )
 
 

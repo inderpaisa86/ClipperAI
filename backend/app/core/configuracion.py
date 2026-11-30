@@ -17,6 +17,14 @@ class Configuracion(BaseSettings):
     ffmpeg: Path | None = None
     ffprobe: Path | None = None
     iniciar_trabajos: bool = True
+    # Transcripción (faster-whisper). Modelo inicial `base`; tiny y small son alternativas configurables (ver informe).
+    modelo_whisper: str = "base"
+    modelos_whisper_dir: Path | None = None
+    hilos_transcripcion: int = 4
+
+    @property
+    def ruta_modelos_whisper(self) -> Path:
+        return self.modelos_whisper_dir if self.modelos_whisper_dir is not None else self.data_dir / "models" / "whisper"
 
     @property
     def ruta_base_datos(self) -> Path:

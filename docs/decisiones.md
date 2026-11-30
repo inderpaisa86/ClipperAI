@@ -1321,3 +1321,40 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Guardar el ZIP en %TEMP%. Windows puede borrarlo y no pertenece al directorio de datos.
 - Regenerar el texto en el momento de empaquetar. Sustituiría ediciones manuales.
 **Consecuencias.** Cada paquete ocupa espacio en disco hasta que se elimine el video. Los temporales que queden tras un cierre abrupto del proceso no se limpian todavía.
+
+## D-083. Modelo inicial de transcripción: base
+**Fecha:** Integración de faster-whisper, autorizada por el usuario.
+**Estado:** Aprobada por el usuario. No sustituye a D-002, que fijaba small como modelo del MVP. small queda aplazado.
+**Decisión.**
+- El modelo inicial del MVP es ase (faster-whisper, CTranslate2, CPU, INT8).
+- Motivo: equilibrio inicial entre tamaño y capacidad en un equipo sin GPU. La medición real del 2026-11-30 (10 minutos de Warzone) mostró que ase tarda unos 47 s en CPU y pesa 145 MB. Su calidad en español es irregular en audio de juego con micrófono.
+- 	iny (75,5 MB) es la alternativa si el rendimiento de ase no alcanza.
+- small (483,5 MB según Hugging Face) queda aplazado hasta disponer de mediciones con la misma muestra.
+- El modelo se elige con CLIPPERAI_MODELO_WHISPER (	iny, ase o small). Cambiarlo no exige modificar código.
+- Dependencia: aster-whisper==1.2.1 (requiere ctranslate2 4.9.1, av 19.0.2, onnxruntime 1.32.0, huggingface-hub 2.5.0, tokenizers 0.23.3 y tqdm). Se añadieron 17 paquetes al lock y no cambió la versión de ningún paquete ya presente.
+**Consecuencias.** La descarga del modelo es el único acceso a la red. Después la transcripción funciona sin red (local_files_only=True).
+
+## D-084. Transcripción como módulo desacoplado sobre la cola de trabajos
+**Fecha:** Integración de faster-whisper, autorizada por el usuario.
+**Estado:** Implementada. Migración 0012.
+**Decisión.**
+- modules/transcripcion/ contiene: daptador.py (el único archivo que importa aster_whisper), udio.py (PCM mono de 16 kHz por tubería de FFmpeg, sin WAV), srt.py (funciones puras), modelos.py (disponibilidad y descarga), service.py, epository.py, 	area.py y outer.py.
+- La transcripción es el trabajo 	ranscribir_video de la cola existente, con reclamo atómico, token de ejecución y recuperación de D-029. No hay hilos propios.
+- Persistencia: 	ranscripciones (una ejecución, con su intervalo, modelo, idioma, estado y SRT), segmentos_transcripcion y palabras_transcripcion. Los segmentos, las palabras y el estado se escriben en la misma transacción.
+- Modelos en data/models/whisper/<nombre>/. La caché de Hugging Face se fija en esa carpeta y no usa %USERPROFILE% ni %TEMP%. Solo python -m app.modules.transcripcion.modelos <nombre> descarga, y solo un modelo por orden.
+- Si el modelo configurado no está descargado, la solicitud responde 503 con la instrucción para descargarlo. No crea trabajo.
+- El video original solo se lee. FFmpeg decodifica el intervalo pedido y no se escribe ninguna copia.
+- Un intervalo permite transcribir un tramo del video. Así se pueden recuperar los segmentos de un candidato sin transcribir la hora completa.
+**Consecuencias.** Un motor distinto necesita solo otro adaptador con la forma de 	ranscribir. El audio decodificado vive en memoria: unos 220 MB por hora de audio en float32.
+
+## D-085. Subtítulos SRT agrupados por palabras con tiempos del motor
+**Fecha:** Integración de faster-whisper, autorizada por el usuario.
+**Estado:** Implementada y medida en un tramo de 10 minutos. Pendiente de revisión de calidad con más muestras.
+**Decisión.**
+- Con word_timestamps, las palabras se agrupan en bloques. Un bloque se cierra al superar 72 caracteres, 7 s o una pausa de 1,5 s entre palabras. Sus tiempos son los de sus palabras.
+- Sin palabras (respaldo), el texto largo se parte por palabras completas y el tiempo se reparte por caracteres. Es una aproximación y se marca así en el resumen.
+- Los bloques no se solapan. Un solape se corrige desplazando el inicio y se cuenta en las estadísticas.
+- Cada bloque tiene como máximo dos líneas de 42 caracteres. El archivo es UTF-8 con saltos LF.
+- Sin voz reconocible, la transcripción falla con un mensaje y no se crea un SRT vacío.
+- El texto de condicionar_texto_previo se mantiene en su valor del motor (True). La variante False se midió y no mejoró el resultado de forma clara en la muestra (ver informe).
+**Consecuencias.** El SRT no está integrado todavía con el generador de contenido ni con el paquete ZIP. Esa integración espera a la revisión de calidad.

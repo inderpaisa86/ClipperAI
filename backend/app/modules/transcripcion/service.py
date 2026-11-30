@@ -1,0 +1,186 @@
+"""Transcripción local de un intervalo de video (D-084, D-085): solicitud, consulta, segmentos y SRT.
+
+La solicitud falla antes de crear nada si el modelo configurado no está descargado. El trabajo corre en la cola y el
+frontend consulta su estado. El video original solo se lee.
+"""
+
+import json
+import logging
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from app.core.configuracion import Configuracion
+from app.core.errores import Conflicto, NoDisponible, NoEncontrado, SolicitudInvalida
+from app.core.rutas import RaizDatos
+from app.jobs import service as trabajos
+from app.modules.transcripcion import repository
+from app.modules.transcripcion.modelos import modelo_disponible
+from app.modules.videos import service as videos
+
+log = logging.getLogger("clipperai.transcripcion")
+
+TIPO_TRABAJO = "transcribir_video"
+TIPO_SEGMENTO = "transcripcion"
+DIRECTORIO_RAIZ = "transcripciones"
+
+
+def ruta_relativa_srt(video_id: int, transcripcion_id: int) -> str:
+    return f"{DIRECTORIO_RAIZ}/{video_id}/{transcripcion_id}.srt"
+
+
+def estado_modelo(configuracion: Configuracion) -> dict[str, Any]:
+    """Si el modelo configurado está listo. No expone rutas del equipo."""
+    nombre = configuracion.modelo_whisper
+    disponible = modelo_disponible(configuracion.ruta_modelos_whisper, nombre)
+    return {
+        "modelo": nombre,
+        "disponible": disponible,
+        "mensaje": None
+        if disponible
+        else (
+            f"El modelo {nombre} no está descargado. Ejecute "
+            f"`python -m app.modules.transcripcion.modelos {nombre}` desde backend."
+        ),
+    }
+
+
+def _respuesta(fila: sqlite3.Row, existente: bool | None = None) -> dict[str, Any]:
+    completado = fila["estado"] == "completado"
+    datos: dict[str, Any] = {
+        "id": fila["id"],
+        "video_id": fila["video_id"],
+        "trabajo_id": fila["trabajo_id"],
+        "inicio_ms": fila["inicio_ms"],
+        "fin_ms": fila["fin_ms"],
+        "modelo": fila["modelo"],
+        "idioma": fila["idioma"],
+        "probabilidad_idioma": fila["probabilidad_idioma"],
+        "estado": fila["estado"],
+        "progreso": fila["progreso"],
+        "segmentos": fila["segmentos"],
+        "srt_disponible": completado,
+        "srt_bytes": fila["srt_bytes"] if completado else None,
+        "srt_sha256": fila["srt_sha256"] if completado else None,
+        "resumen": json.loads(fila["resumen_json"]),
+        "error": fila["error"],
+        "creado": fila["creado"],
+        "actualizado": fila["actualizado"],
+    }
+    if existente is not None:
+        datos["existente"] = existente
+    return datos
+
+
+def solicitar(
+    conexion: sqlite3.Connection,
+    configuracion: Configuracion,
+    video_id: int,
+    inicio_ms: int | None,
+    fin_ms: int | None,
+) -> dict[str, Any]:
+    """Encola la transcripción de un intervalo. Sin intervalo, transcribe el video completo."""
+    video = videos.obtener(conexion, video_id)
+    duracion_ms = int(video.duracion_segundos * 1000) if video.duracion_segundos else None
+    inicio = 0 if inicio_ms is None else inicio_ms
+    fin = duracion_ms if fin_ms is None else fin_ms
+    if fin is None:
+        raise SolicitudInvalida("No se conoce la duración del video. Indique el fin del intervalo.")
+    if inicio < 0 or fin <= inicio:
+        raise SolicitudInvalida("El intervalo no es válido: el inicio debe ser menor que el fin.")
+    if duracion_ms is not None and fin > duracion_ms:
+        raise SolicitudInvalida("El intervalo supera la duración del video.")
+
+    nombre = configuracion.modelo_whisper
+    if not modelo_disponible(configuracion.ruta_modelos_whisper, nombre):
+        raise NoDisponible(estado_modelo(configuracion)["mensaje"])
+
+    activa = repository.activa_de_video(conexion, video_id)
+    if activa is not None:
+        return _respuesta(activa, existente=True)
+
+    ahora = trabajos.ahora_iso()
+    datos = {
+        "video_id": video_id,
+        "inicio_ms": inicio,
+        "fin_ms": fin,
+        "modelo": nombre,
+        "estado": "en_cola",
+        "resumen_json": "{}",
+        "creado": ahora,
+        "actualizado": ahora,
+    }
+    try:
+        trabajo_id = trabajos.crear(
+            conexion,
+            TIPO_TRABAJO,
+            {"video_id": video_id},
+            [(TIPO_SEGMENTO, 0, 0, fin - inicio)],
+            al_insertar=lambda c, tid: repository.insertar(c, {**datos, "trabajo_id": tid}),
+        )
+    except sqlite3.IntegrityError:
+        activa = repository.activa_de_video(conexion, video_id)
+        if activa is None:
+            raise
+        return _respuesta(activa, existente=True)
+    return _respuesta(repository.obtener_por_trabajo(conexion, trabajo_id), existente=False)
+
+
+def obtener(conexion: sqlite3.Connection, transcripcion_id: int) -> dict[str, Any]:
+    fila = repository.obtener(conexion, transcripcion_id)
+    if fila is None:
+        raise NoEncontrado("La transcripción no existe.")
+    return _respuesta(fila)
+
+
+def listar_de_video(conexion: sqlite3.Connection, video_id: int) -> list[dict[str, Any]]:
+    if not videos.existe(conexion, video_id):
+        raise NoEncontrado("El video no existe.")
+    return [_respuesta(fila) for fila in repository.listar_de_video(conexion, video_id)]
+
+
+def segmentos(
+    conexion: sqlite3.Connection, transcripcion_id: int, inicio_ms: int | None, fin_ms: int | None
+) -> list[dict[str, Any]]:
+    """Segmentos completos, o los que se solapan con un intervalo. Sirve para recuperar el texto de un candidato."""
+    fila = repository.obtener(conexion, transcripcion_id)
+    if fila is None:
+        raise NoEncontrado("La transcripción no existe.")
+    if inicio_ms is None and fin_ms is None:
+        filas = repository.todos_los_segmentos(conexion, transcripcion_id)
+    else:
+        inicio = 0 if inicio_ms is None else inicio_ms
+        fin = int(fila["fin_ms"]) if fin_ms is None else fin_ms
+        if fin <= inicio:
+            raise SolicitudInvalida("El intervalo no es válido.")
+        filas = repository.segmentos_en_intervalo(conexion, transcripcion_id, inicio, fin)
+    return [
+        {"indice": f["indice"], "inicio_ms": f["inicio_ms"], "fin_ms": f["fin_ms"], "texto": f["texto"]}
+        for f in filas
+    ]
+
+
+def archivo_srt(conexion: sqlite3.Connection, raiz: RaizDatos, transcripcion_id: int) -> tuple[Path, str]:
+    fila = repository.obtener(conexion, transcripcion_id)
+    if fila is None:
+        raise NoEncontrado("La transcripción no existe.")
+    if fila["estado"] != "completado" or fila["srt_relativo"] is None:
+        raise Conflicto("La transcripción todavía no tiene subtítulos.")
+    ruta = raiz.resolver(fila["srt_relativo"])
+    if not ruta.is_file() or ruta.stat().st_size != fila["srt_bytes"]:
+        raise NoEncontrado("El archivo de subtítulos ya no está en disco.")
+    return ruta, f"video{fila['video_id']}-transcripcion{fila['id']}.srt"
+
+
+def preparar_eliminacion(conexion: sqlite3.Connection, video_id: int) -> list[str]:
+    if repository.activa_de_video(conexion, video_id) is not None:
+        raise Conflicto("Hay una transcripción en curso para este video. Espere a que termine.")
+    return repository.archivos_de_video(conexion, video_id)
+
+
+def borrar_archivos(raiz: RaizDatos, relativos: list[str]) -> None:
+    for relativo in relativos:
+        try:
+            raiz.resolver(relativo).unlink(missing_ok=True)
+        except OSError:
+            log.warning("No se pudo borrar un SRT de un video eliminado: %s", relativo)
