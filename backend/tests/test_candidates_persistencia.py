@@ -51,7 +51,7 @@ def test_migracion_0007_conserva_analisis_previos_y_anade_las_tablas(tmp_path):
     )
     conexion.commit()
 
-    assert aplicar_migraciones(conexion) == 9
+    assert aplicar_migraciones(conexion) == 10
 
     fila = conexion.execute("SELECT estado, implementacion_sha256 FROM analisis WHERE video_id = ?", (video,)).fetchone()
     assert tuple(fila) == ("completado", None)

@@ -31,7 +31,9 @@ from app.modules.analisis import service as analisis
 from app.modules.analisis.router import router as router_analisis
 from app.modules.candidates import service as candidatos
 from app.modules.candidates.router import router as router_candidatos
+from app.modules.contenido.router import router as router_contenido
 from app.modules.exportacion.router import router as router_exportacion
+from app.modules.paquetes.router import router as router_paquetes
 from app.perfiles.cargador import cargar_perfiles
 from app.modules.projects.router import router as router_proyectos
 from app.modules.sistema.router import router as router_sistema
@@ -136,6 +138,8 @@ def crear_aplicacion(configuracion: Configuracion | None = None) -> FastAPI:
     app.include_router(router_analisis, prefix=PREFIJO_API)
     app.include_router(router_candidatos, prefix=PREFIJO_API)
     app.include_router(router_exportacion, prefix=PREFIJO_API)
+    app.include_router(router_contenido, prefix=PREFIJO_API)
+    app.include_router(router_paquetes, prefix=PREFIJO_API)
     return app
 
 

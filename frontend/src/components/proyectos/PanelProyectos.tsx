@@ -1,24 +1,52 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { crearProyecto, listarProyectos } from "@/lib/api/proyectos";
-import type { Proyecto } from "@/lib/api/tipos";
+import { IconoClip, IconoImportar } from "@/components/Iconos";
+import { crearProyecto } from "@/lib/api/proyectos";
+import { listarFotogramasVideo, urlMiniaturaVideo } from "@/lib/api/analisis";
+import { cargarResumenInicio } from "@/lib/api/inicio";
+import { fotogramaMasCercano } from "@/lib/media/miniaturas";
+import type { EstadoProyecto, ResumenInicio, ResumenProyecto } from "@/lib/inicio/resumen";
 
 import { formatearFecha } from "../videos/formato";
 
+const ETIQUETA_ESTADO: Record<EstadoProyecto, string> = {
+  sin_videos: "Sin videos",
+  analizado: "Analizado",
+  pendiente: "Análisis pendiente",
+  desconocido: "Sin datos",
+};
+
+const CLASE_ESTADO: Record<EstadoProyecto, string> = {
+  sin_videos: "neutral",
+  analizado: "ok",
+  pendiente: "aviso",
+  desconocido: "neutral",
+};
+
 export function PanelProyectos() {
-  const [proyectos, setProyectos] = useState<Proyecto[] | null>(null);
-  const [nombre, setNombre] = useState("");
+  const [resumen, setResumen] = useState<ResumenInicio | null>(null);
+  const [miniaturas, setMiniaturas] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [nombre, setNombre] = useState("");
   const [guardando, setGuardando] = useState(false);
+
+  const cargar = useCallback(async () => {
+    setError(null);
+    try {
+      setResumen(await cargarResumenInicio());
+    } catch (err) {
+      setError(mensajeDe(err));
+    }
+  }, []);
 
   useEffect(() => {
     let activo = true;
-    listarProyectos()
-      .then((lista) => {
-        if (activo) setProyectos(lista);
+    cargarResumenInicio()
+      .then((datos) => {
+        if (activo) setResumen(datos);
       })
       .catch((err: unknown) => {
         if (activo) setError(mensajeDe(err));
@@ -28,14 +56,42 @@ export function PanelProyectos() {
     };
   }, []);
 
+  // Miniatura del proyecto: un fotograma del análisis de su primer video que lo tenga. Sin análisis, no hay imagen.
+  useEffect(() => {
+    if (resumen === null) return;
+    let activo = true;
+    Promise.all(
+      resumen.proyectos.map(async (item) => {
+        const video = (item.videos ?? []).find((v) => v.video.duracion_segundos !== null);
+        if (video === undefined) return [item.proyecto.id, null] as const;
+        try {
+          const fotogramas = await listarFotogramasVideo(video.video.id);
+          const objetivo = ((video.video.duracion_segundos ?? 0) * 1000) / 2;
+          const tiempo = fotogramaMasCercano(fotogramas.map((f) => f.tiempo_ms), objetivo);
+          return [item.proyecto.id, tiempo === null ? null : urlMiniaturaVideo(video.video.id, tiempo)] as const;
+        } catch {
+          return [item.proyecto.id, null] as const;
+        }
+      }),
+    ).then((pares) => {
+      if (!activo) return;
+      const mapa: Record<number, string> = {};
+      for (const [id, url] of pares) if (url !== null) mapa[id] = url;
+      setMiniaturas(mapa);
+    });
+    return () => {
+      activo = false;
+    };
+  }, [resumen]);
+
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     setError(null);
     setGuardando(true);
     try {
-      const creado = await crearProyecto(nombre);
-      setProyectos((actuales) => [...(actuales ?? []), creado]);
+      await crearProyecto(nombre);
       setNombre("");
+      await cargar();
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
@@ -43,38 +99,19 @@ export function PanelProyectos() {
     }
   }
 
-  const totalVideos = proyectos?.reduce((suma, proyecto) => suma + proyecto.cantidad_videos, 0) ?? 0;
-
   return (
     <>
-      <header className="encabezado-pagina">
+      <header className="biblioteca-cabecera">
         <div>
           <h1>Proyectos</h1>
-          <p className="texto-secundario">
-            Agrupe los videos que ClipperAI analizará y revise los clips de cada proyecto.
-          </p>
+          <p className="texto-secundario">Cada proyecto agrupa los videos y sus clips.</p>
         </div>
-        {proyectos !== null && (
-          <dl className="resumen" aria-label="Resumen de proyectos y videos">
-            <div className="estadistica">
-              <dt>Proyectos</dt>
-              <dd>{proyectos.length}</dd>
-            </div>
-            <div className="estadistica">
-              <dt>Videos</dt>
-              <dd>{totalVideos}</dd>
-            </div>
-          </dl>
-        )}
-      </header>
-
-      <section className="tarjeta" aria-labelledby="titulo-nuevo-proyecto">
-        <h2 id="titulo-nuevo-proyecto">Nuevo proyecto</h2>
-        <form className="formulario en-linea" onSubmit={enviar}>
-          <label htmlFor="nombre-proyecto">Nombre del proyecto</label>
+        <form className="crear-proyecto" onSubmit={enviar}>
+          <label htmlFor="nombre-proyecto" className="sr-only">Nombre del proyecto</label>
           <input
             id="nombre-proyecto"
             type="text"
+            placeholder="Nombre del nuevo proyecto"
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
             maxLength={120}
@@ -84,51 +121,84 @@ export function PanelProyectos() {
             {guardando ? "Creando…" : "Crear proyecto"}
           </button>
         </form>
-        {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
-      </section>
+      </header>
 
-      {proyectos === null && error === null && <p className="texto-secundario">Cargando…</p>}
+      {error !== null && (
+        <div className="aviso-error" role="alert">
+          <span>{error}</span>
+          <button className="boton secundario pequeno" type="button" onClick={() => void cargar()}>
+            Reintentar
+          </button>
+        </div>
+      )}
 
-      {proyectos !== null && proyectos.length === 0 && (
-        <section className="vacio" aria-live="polite">
-          <h2>Todavía no hay proyectos</h2>
+      {resumen === null && error === null && (
+        <ul className="biblioteca" aria-label="Cargando proyectos">
+          {[0, 1, 2].map((n) => (
+            <li key={n} className="proyecto-card proyecto-card-cargando" aria-hidden="true">
+              <div className="proyecto-miniatura skeleton" />
+              <div className="proyecto-cuerpo">
+                <span className="skeleton skeleton-linea" />
+                <span className="skeleton skeleton-linea corta" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {resumen !== null && resumen.proyectos.length === 0 && (
+        <section className="vacio-grande" aria-live="polite">
+          <span className="vacio-icono"><IconoImportar /></span>
+          <h2>Empiece con su primer proyecto</h2>
           <p className="texto-secundario">
-            Cree el primero con el formulario de arriba. Después podrá importar videos dentro de él.
+            Escriba un nombre arriba y cree el proyecto. Después podrá importar un video y ClipperAI propondrá los
+            momentos que valen la pena.
           </p>
         </section>
       )}
 
-      {proyectos !== null && proyectos.length > 0 && (
-        <section aria-labelledby="titulo-lista-proyectos" className="seccion-proyectos">
-          <h2 id="titulo-lista-proyectos" className="titulo-seccion">
-            Sus proyectos
-          </h2>
-          <ul className="cuadricula-proyectos">
-            {proyectos.map((proyecto) => (
-              <li key={proyecto.id}>
-                <Link href={`/proyectos/${proyecto.id}`} className="tarjeta-proyecto">
-                  <span className="nombre-proyecto">{proyecto.nombre}</span>
-                  <span className={`insignia ${proyecto.cantidad_videos > 0 ? "acento" : "neutral"}`}>
-                    {textoVideos(proyecto.cantidad_videos)}
-                  </span>
-                  <span className="texto-secundario">
-                    Creado el {formatearFecha(proyecto.creado)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {resumen !== null && resumen.proyectos.length > 0 && (
+        <ul className="biblioteca" aria-label="Sus proyectos">
+          {resumen.proyectos.map((item) => (
+            <TarjetaProyecto key={item.proyecto.id} item={item} miniatura={miniaturas[item.proyecto.id] ?? null} />
+          ))}
+        </ul>
       )}
     </>
   );
 }
 
-function textoVideos(cantidad: number): string {
-  if (cantidad === 0) return "Sin videos";
-  return cantidad === 1 ? "1 video" : `${cantidad} videos`;
+function TarjetaProyecto({ item, miniatura }: { item: ResumenProyecto; miniatura: string | null }) {
+  const { proyecto, estado, candidatos } = item;
+  const videos = proyecto.cantidad_videos === 1 ? "1 video" : `${proyecto.cantidad_videos} videos`;
+  return (
+    <li className="proyecto-card">
+      <Link href={`/proyectos/${proyecto.id}`} className="proyecto-enlace" aria-label={`Abrir proyecto ${proyecto.nombre}`}>
+        <div className="proyecto-miniatura">
+          {miniatura !== null ? (
+            // La miniatura es un fotograma del análisis, servido por el proxy. Next no optimiza esas rutas.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={miniatura} alt="" loading="lazy" />
+          ) : (
+            <span className="miniatura-vacia">
+              <IconoClip />
+              Sin miniatura todavía
+            </span>
+          )}
+          <span className={`proyecto-estado ${CLASE_ESTADO[estado]}`}>{ETIQUETA_ESTADO[estado]}</span>
+        </div>
+        <div className="proyecto-cuerpo">
+          <h2 className="proyecto-nombre">{proyecto.nombre}</h2>
+          <p className="texto-secundario">
+            {videos} · {candidatos === null ? "candidatos no disponibles" : `${candidatos} candidatos`}
+          </p>
+          <span className="texto-secundario proyecto-creado">Creado el {formatearFecha(proyecto.creado)}</span>
+        </div>
+      </Link>
+    </li>
+  );
 }
 
 function mensajeDe(error: unknown): string {
-  return error instanceof Error ? error.message : "Error inesperado.";
+  return error instanceof Error ? error.message : "No se pudieron cargar los proyectos.";
 }

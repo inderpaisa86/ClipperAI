@@ -1253,3 +1253,51 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - El video original solo se lee. Eliminar un video borra sus clips, y no se permite si hay una exportación en curso.
 
 **Consecuencias.** Medido: el original de 23 s pesa 7,8 MB (unos 2,7 Mbps) y el vertical de 30 s pesa 20 MB (unos 5,3 Mbps). Una exportación vertical de un 720p agranda la imagen a 1080 de ancho. No hay exportación de texto de publicación ni un ZIP con varios clips.
+
+---
+
+## D-079. Generador de texto detrás de una interfaz, con plantillas como primera implementación
+
+**Fecha:** Generación de contenido local, aprobada por el usuario el 2026-11-30.
+**Estado:** Implementada en backend y frontend. Probada con pruebas unitarias, de servicio y de API.
+
+**Decisión.**
+- La generación de títulos, descripciones, copy y etiquetas pasa por el protocolo `GeneradorTexto` (`backend/app/modules/contenido/generadores.py`).
+- La primera implementación, `plantillas_senales` 1.0.0, usa plantillas fijas y reglas. No usa modelos, red ni dependencias nuevas.
+- El generador activo se fija en `GENERADOR_ACTIVO` (`service.py`). Para cambiarlo basta con otro objeto que cumpla el protocolo. Ningún otro módulo cambia.
+- Un modelo de lenguaje local o la transcripción no se incluyen. Requieren autorización aparte, por las decisiones de dependencias de `AGENTS.md`.
+- El módulo consulta candidatos con `candidates.service.detalle_candidato`, una función de solo lectura que se agregó. No lee tablas de otros módulos.
+- Solo se escribe contenido para candidatos propuestos y aceptados.
+
+**Consecuencias.** El proxy del frontend solo reenvía las tres rutas nuevas (`candidatos/{id}/contenido` en GET, `generaciones` y `ediciones` en POST). Se agregaron a `lib/proxy/destinos.ts`. El panel de contenido se abre desde la tabla de exportación. No se modificaron scoring, detectores, exportación ni los MP4.
+
+## D-080. Contenido en versiones inmutables con historial
+
+**Fecha:** Generación de contenido local, aprobada por el usuario el 2026-11-30.
+**Estado:** Implementada. Migración 0010.
+
+**Decisión.**
+- Cada generación y cada edición manual añade una fila a `contenidos_clip`. Las filas no se modifican: un trigger lo impide.
+- El contenido vigente de un candidato es la fila de `numero` más alto. Las versiones anteriores siguen en el historial.
+- Cada fila guarda: origen (`generado` o `manual`), fuente (`senales`, `transcripcion` o `ninguna`), generador y versión, perfil y versión del perfil, idioma, estado, texto, avisos, señales usadas y una huella (`entradas_digest`) de los datos medidos.
+- Una edición manual conserva el generador y la fuente de la versión sobre la que se editó.
+- El historial se borra en cascada con su candidato, y el candidato con su video. El proyecto no se borra mientras tenga videos. No deja archivos en disco.
+- Se marca como desactualizado el texto vigente cuya huella ya no coincide con los datos medidos.
+
+**Consecuencias.** Generar dos veces con el mismo generador y los mismos datos produce el mismo texto. La regeneración sirve después de un cambio en los datos o en el generador. Un texto escrito a mano no tiene generador propio.
+
+## D-081. Sin transcripción, el texto solo describe señales medidas
+
+**Fecha:** Generación de contenido local, aprobada por el usuario el 2026-11-30 con siete condiciones.
+**Estado:** Implementada. Cubierta por pruebas que buscan palabras de suceso en todos los textos generados.
+
+**Decisión.**
+- El generador solo nombra características que se miden sin transcripción: subida de volumen, salto de volumen, movimiento por encima de lo habitual, cambios de escena, cambio de brillo y volumen tras una pausa.
+- `densidad_habla` y `palabras_clave` no producen texto. Sin transcripción valen cero.
+- El título tiene la forma `Fragmento mm:ss–mm:ss, marcado por señales técnicas`. Nombra el intervalo y no nombra ninguna señal. Las señales aparecen en la descripción, con la frase "Señales detectadas".
+- Todo texto generado lleva el aviso "Texto basado en señales técnicas. No describe lo que ocurre en el video." y la etiqueta "Generado con señales técnicas".
+- Si las señales no bastan, el estado es `contexto_insuficiente`, sin título ni descripción. La persona puede escribir el texto a mano.
+- El texto escrito a mano lleva el aviso "Texto escrito o editado a mano" y su origen se muestra aparte.
+- Las etiquetas (hashtags) salen del perfil, por ejemplo `#gaming` para el perfil gaming, y no nombran personas ni juegos.
+
+**Consecuencias.** Los títulos no hablan de eliminaciones, victorias, enfrentamientos ni conversaciones. Esa información requiere transcripción o un analizador visual, que no existen todavía. Las pruebas comprueban una lista de palabras de suceso. No detectan afirmaciones formuladas con otras palabras.

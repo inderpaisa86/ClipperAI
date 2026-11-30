@@ -20,6 +20,7 @@ import {
   hayExportacionesEnCurso,
 } from "@/lib/exportacion/estado";
 import { formatearTiempoMs } from "@/components/revision/revision";
+import { PanelContenido } from "@/components/contenido/PanelContenido";
 
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
@@ -40,6 +41,7 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [contenidoAbierto, setContenidoAbierto] = useState<Aceptado | null>(null);
 
   // --- Carga inicial: video, generaciones y candidatos aceptados -----------------------------
   useEffect(() => {
@@ -252,7 +254,17 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
                           >
                             {vigente !== null && (vigente.estado === "fallido" || vigente.estado === "cancelado") ? "Reintentar" : "Exportar"}
                           </button>
-                        )}
+                        )}{" "}
+                        <button
+                          className="boton secundario pequeno"
+                          type="button"
+                          aria-pressed={contenidoAbierto?.id === candidato.id}
+                          onClick={() =>
+                            setContenidoAbierto((actual) => (actual?.id === candidato.id ? null : candidato))
+                          }
+                        >
+                          Contenido
+                        </button>
                       </td>
                     </tr>
                   );
@@ -260,6 +272,15 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
               </tbody>
             </table>
           </div>
+
+          {contenidoAbierto !== null && (
+            <PanelContenido
+              key={contenidoAbierto.id}
+              candidatoId={contenidoAbierto.id}
+              etiqueta={formatearTiempoMs(contenidoAbierto.inicio_ms)}
+              onCerrar={() => setContenidoAbierto(null)}
+            />
+          )}
         </>
       )}
 

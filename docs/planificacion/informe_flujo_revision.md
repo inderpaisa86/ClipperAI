@@ -224,3 +224,7 @@ Las siete son revisiones humanas confirmadas. Pueden usarse como etiquetas para 
 Cómo se registraron: las decisiones 26 y 27 se hicieron desde el navegador de esta sesión. Las cinco siguientes (28 a 32) las registró el usuario; el medio exacto no se ha investigado.
 
 Consecuencias para esta sección: 11.2 sigue siendo válido en lo que dice, pero "Estado de la etapa" debe leerse con estas siete decisiones incluidas.
+
+### 11.7 Corrección posterior del reproductor
+
+El defecto de la sección 10.3 fue corregido. Causa, regla y pruebas en informe_redisenio_frontend.md, sección 9. La comprobación en navegador sigue pendiente.

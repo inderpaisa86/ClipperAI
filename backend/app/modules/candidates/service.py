@@ -546,3 +546,15 @@ def candidato_para_exportacion(conexion: sqlite3.Connection, candidato_id: int) 
         "inicio_ms": fila["inicio_ms"],
         "fin_ms": fila["fin_ms"],
     }
+
+
+def detalle_candidato(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
+    """Un candidato con el perfil de su generación. Solo lectura: lo usa el módulo de contenido (D-079)."""
+    fila = repository.obtener_candidato(conexion, candidato_id)
+    if fila is None:
+        raise NoEncontrado("El candidato no existe.")
+    generacion = repository.obtener_generacion(conexion, fila["generacion_id"])
+    datos = candidato_a_dict(fila)
+    datos["perfil_id"] = generacion["perfil_id"]
+    datos["perfil_version"] = generacion["perfil_version"]
+    return datos

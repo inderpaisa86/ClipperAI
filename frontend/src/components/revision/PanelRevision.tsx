@@ -4,14 +4,42 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorApi } from "@/lib/api/cliente";
+import { listarFotogramasVideo, urlMiniaturaVideo } from "@/lib/api/analisis";
+import {
+  listarExportaciones,
+  solicitarExportacion,
+  urlDescargaExportacion,
+} from "@/lib/api/exportacion";
 import {
   historialDeRevisiones,
   listarCandidatosPropuestos,
   listarGeneraciones,
   revisarCandidato,
 } from "@/lib/api/revision";
-import type { Candidato, EstadoRevision, Generacion, Revision, Video } from "@/lib/api/tipos";
+import type {
+  Candidato,
+  EstadoRevision,
+  Exportacion,
+  FormatoExportacion,
+  Generacion,
+  Revision,
+  Video,
+} from "@/lib/api/tipos";
 import { obtenerVideo, urlStreamVideo } from "@/lib/api/videos";
+import {
+  ETIQUETA_ESTADO_EXPORTACION,
+  ETIQUETA_FORMATO,
+  exportacionVigente,
+  formatearDuracionMs,
+  hayExportacionesEnCurso,
+} from "@/lib/exportacion/estado";
+import { fotogramaMasCercano } from "@/lib/media/miniaturas";
+import {
+  alBuscar,
+  alCambiarTiempo,
+  crearEstado,
+  type EstadoReproduccion,
+} from "@/lib/revision/reproduccion";
 
 import { formatearFecha } from "../videos/formato";
 import {
@@ -31,6 +59,9 @@ type Props = {
 
 type FiltroEstado = "todos" | EstadoRevision;
 
+/** Intervalo de consulta del estado de las exportaciones (D-010). */
+const INTERVALO_MS = 2000;
+
 export function PanelRevision({ proyectoId, videoId }: Props) {
   const [video, setVideo] = useState<Video | null>(null);
   const [generaciones, setGeneraciones] = useState<Generacion[] | null>(null);
@@ -45,9 +76,15 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
   const [guardando, setGuardando] = useState(false);
   const [error, aplicarError] = useState<string | null>(null);
   const [errorReproduccion, setErrorReproduccion] = useState<string | null>(null);
+  const [fotogramas, setFotogramas] = useState<number[]>([]);
+  const [exportaciones, setExportaciones] = useState<Exportacion[]>([]);
+  const [formato, setFormato] = useState<FormatoExportacion>("original");
+  const [exportando, setExportando] = useState(false);
+  const [mensajeExport, setMensajeExport] = useState<string | null>(null);
   const reproductor = useRef<HTMLVideoElement | null>(null);
+  const controlReproduccion = useRef<EstadoReproduccion | null>(null);
 
-  // --- Carga inicial: video y generaciones ---------------------------------------------------
+  // --- Carga inicial: video, generaciones, fotogramas para miniaturas y exportaciones --------------
   useEffect(() => {
     let activo = true;
     Promise.all([obtenerVideo(videoId), listarGeneraciones(videoId)])
@@ -60,6 +97,18 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
       .catch((err: unknown) => {
         if (activo) aplicarError(mensajeDe(err));
       });
+    listarFotogramasVideo(videoId)
+      .then((lista) => {
+        if (activo) setFotogramas(lista.map((f) => f.tiempo_ms));
+      })
+      .catch(() => {
+        // Sin análisis de video no hay miniaturas. Se muestra un marcador en su lugar.
+      });
+    listarExportaciones(videoId)
+      .then((lista) => {
+        if (activo) setExportaciones(lista);
+      })
+      .catch(() => undefined);
     return () => {
       activo = false;
     };
@@ -78,15 +127,7 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
     setGeneracionId(primera?.id ?? null);
   }
 
-  // --- Candidatos de la generación elegida ---------------------------------------------------
-  // Los candidatos y la selección guardan a qué generación pertenecen: si cambia la generación, se descartan solos.
-  const candidatos = cargados !== null && cargados.generacionId === generacionId ? cargados.lista : null;
-
-  const cargarCandidatos = useCallback(async (id: number): Promise<void> => {
-    const lista = await listarCandidatosPropuestos(id);
-    setCargados({ generacionId: id, lista });
-  }, []);
-
+  // --- Candidatos de la generación elegida. Se descartan solos si cambia la generación. -----------
   useEffect(() => {
     if (generacionId === null) return;
     let activo = true;
@@ -102,6 +143,7 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
     };
   }, [generacionId]);
 
+  const candidatos = cargados !== null && cargados.generacionId === generacionId ? cargados.lista : null;
   const ordenados = useMemo(() => ordenarCandidatos(candidatos ?? [], orden), [candidatos, orden]);
   const visibles = useMemo(
     () => ordenados.filter((c) => filtro === "todos" || c.estado_revision === filtro),
@@ -119,11 +161,12 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
       if (generacionId === null) return;
       setSeleccion({ generacionId, id });
       setComentario("");
+      setMensajeExport(null);
     },
     [generacionId],
   );
 
-  // --- Historial del candidato seleccionado --------------------------------------------------
+  // --- Historial del candidato seleccionado --------------------------------------------------------
   const historial = useMemo(
     () => (historialCargado !== null && historialCargado.candidatoId === seleccionadoId ? historialCargado.lista : []),
     [historialCargado, seleccionadoId],
@@ -143,10 +186,44 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
       activo = false;
     };
   }, [seleccionadoId]);
-  // --- Reproducción del intervalo ------------------------------------------------------------
+
+  // --- Exportaciones: consulta mientras haya trabajos en curso --------------------------------------
+  const enCurso = hayExportacionesEnCurso(exportaciones);
+  useEffect(() => {
+    if (!enCurso) return;
+    const temporizador = window.setInterval(() => {
+      listarExportaciones(videoId)
+        .then(setExportaciones)
+        .catch(() => undefined);
+    }, INTERVALO_MS);
+    return () => window.clearInterval(temporizador);
+  }, [enCurso, videoId]);
+
+  async function exportarSeleccionado(formatoElegido: FormatoExportacion) {
+    if (seleccionado === null) return;
+    setExportando(true);
+    aplicarError(null);
+    setMensajeExport(null);
+    try {
+      const exportacion = await solicitarExportacion(seleccionado.id, formatoElegido);
+      setMensajeExport(
+        exportacion.existente
+          ? `Ya existía una exportación ${ETIQUETA_FORMATO[formatoElegido].toLowerCase()} de este candidato; no se creó otra.`
+          : `Exportación ${ETIQUETA_FORMATO[formatoElegido].toLowerCase()} en cola.`,
+      );
+      setExportaciones(await listarExportaciones(videoId));
+    } catch (err) {
+      aplicarError(mensajeDe(err));
+    } finally {
+      setExportando(false);
+    }
+  }
+
+  // --- Reproducción del intervalo ------------------------------------------------------------------
   const reproducirIntervalo = useCallback((candidato: Candidato) => {
     const elemento = reproductor.current;
     if (elemento === null) return;
+    controlReproduccion.current = crearEstado(candidato.inicio_ms, candidato.fin_ms);
     const ir = () => {
       elemento.currentTime = candidato.inicio_ms / 1000;
       elemento.play().catch(() => {
@@ -168,27 +245,32 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seleccionadoId, video?.disponible]);
 
+  // La pausa al final del intervalo se aplica una sola vez y solo mientras se reproduce dentro de él.
+  // Un salto manual fuera del intervalo la desarma (reglas en lib/revision/reproduccion.ts).
   function alAvanzarTiempo() {
     const elemento = reproductor.current;
-    if (elemento === null || seleccionado === null) return;
-    if (elemento.currentTime >= seleccionado.fin_ms / 1000) {
-      elemento.pause();
-    }
+    const estado = controlReproduccion.current;
+    if (elemento === null || estado === null) return;
+    const resultado = alCambiarTiempo(estado, elemento.currentTime, !elemento.paused);
+    controlReproduccion.current = resultado.estado;
+    if (resultado.pausar) elemento.pause();
   }
 
-  // --- Decisión ------------------------------------------------------------------------------
+  function alBuscarVideo() {
+    const elemento = reproductor.current;
+    const estado = controlReproduccion.current;
+    if (elemento === null || estado === null) return;
+    controlReproduccion.current = alBuscar(estado, elemento.currentTime);
+  }
+
+  // --- Decisión ------------------------------------------------------------------------------------
   const decidir = useCallback(
     async (decision: EstadoRevision) => {
       if (seleccionado === null || guardando) return;
       setGuardando(true);
       aplicarError(null);
       try {
-        const resultado = await revisarCandidato(
-          seleccionado.id,
-          decision,
-          seleccionado.estado_revision,
-          comentario,
-        );
+        const resultado = await revisarCandidato(seleccionado.id, decision, seleccionado.estado_revision, comentario);
         const actualizados = (candidatos ?? []).map((c) => (c.id === resultado.candidato.id ? resultado.candidato : c));
         if (generacionId !== null) setCargados({ generacionId, lista: actualizados });
         setHistorialCargado({ candidatoId: seleccionado.id, lista: [...historial, resultado.revision] });
@@ -204,19 +286,20 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
         aplicarError(mensajeDe(err));
         if (err instanceof ErrorApi && err.estado === 409 && generacionId !== null) {
           // Otro cambio se adelantó: se muestra el estado real antes de continuar.
-          await cargarCandidatos(generacionId).catch(() => undefined);
+          const lista = await listarCandidatosPropuestos(generacionId).catch(() => null);
+          if (lista !== null) setCargados({ generacionId, lista });
           historialDeRevisiones(seleccionado.id)
-            .then((lista) => setHistorialCargado({ candidatoId: seleccionado.id, lista }))
+            .then((h) => setHistorialCargado({ candidatoId: seleccionado.id, lista: h }))
             .catch(() => undefined);
         }
       } finally {
         setGuardando(false);
       }
     },
-    [candidatos, cargarCandidatos, comentario, elegir, generacionId, guardando, historial, orden, seleccionado],
+    [candidatos, comentario, elegir, generacionId, guardando, historial, orden, seleccionado],
   );
 
-  // --- Teclado -------------------------------------------------------------------------------
+  // --- Teclado -------------------------------------------------------------------------------------
   useEffect(() => {
     function alPulsar(evento: KeyboardEvent) {
       const destino = evento.target as HTMLElement | null;
@@ -240,17 +323,74 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
     return () => window.removeEventListener("keydown", alPulsar);
   }, [decidir, elegir, reproducirIntervalo, seleccionado, seleccionadoId, visibles]);
 
-  // --- Presentación --------------------------------------------------------------------------
+  // --- Presentación --------------------------------------------------------------------------------
+  const conteo = generacion?.revision ?? { pendiente: 0, aceptado: 0, descartado: 0 };
+  const exportacionesSeleccion = seleccionado !== null
+    ? (["original", "vertical_9_16"] as FormatoExportacion[]).map((f) => ({
+        formato: f,
+        vigente: exportacionVigente(exportaciones, seleccionado.id, f),
+      }))
+    : [];
+
   return (
-    <section className="tarjeta" aria-labelledby="titulo-revision">
-      <div className="encabezado-revision">
-        <h2 id="titulo-revision">Revisión de candidatos{video !== null ? `: ${video.nombre}` : ""}</h2>
-        <Link className="boton secundario pequeno" href={`/proyectos/${proyectoId}`}>
-          Volver al proyecto
-        </Link>
-      </div>
+    <section className="revision-pantalla" aria-labelledby="titulo-revision">
+      <header className="revision-barra">
+        <div className="revision-titulo">
+          <Link className="volver" href={`/proyectos/${proyectoId}`}>← Proyecto</Link>
+          <h1 id="titulo-revision">{video?.nombre ?? "Revisión de candidatos"}</h1>
+        </div>
+        <div className="revision-filtros">
+          <label>
+            Perfil
+            <select value={perfil} onChange={(e) => elegirPerfil(e.target.value)}>
+              <option value="todos">Todos</option>
+              {perfiles.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Generación
+            <select
+              value={generacionId ?? ""}
+              onChange={(e) => setGeneracionId(Number(e.target.value))}
+              disabled={generacionesVisibles.length === 0}
+            >
+              {generacionesVisibles.map((g) => (
+                <option key={g.id} value={g.id}>
+                  #{g.id} · {g.perfil_id} · {formatearFecha(g.creado)} · {g.candidatos_propuestos} candidatos
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Mostrar
+            <select value={filtro} onChange={(e) => setFiltro(e.target.value as FiltroEstado)}>
+              <option value="todos">Todos</option>
+              <option value="pendiente">Pendientes</option>
+              <option value="aceptado">Aceptados</option>
+              <option value="descartado">Descartados</option>
+            </select>
+          </label>
+          <label>
+            Orden
+            <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
+              <option value="puntuacion">Mayor puntuación</option>
+              <option value="tiempo">Orden en el video</option>
+            </select>
+          </label>
+        </div>
+        {generacion !== null && (
+          <p className="revision-conteo" aria-live="polite">
+            <span className="insignia neutral">{conteo.pendiente} pendientes</span>
+            <span className="insignia ok">{conteo.aceptado} aceptados</span>
+            <span className="insignia error">{conteo.descartado} descartados</span>
+          </p>
+        )}
+      </header>
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
+
       {generaciones === null && error === null && <p className="texto-secundario">Cargando…</p>}
 
       {generaciones !== null && generaciones.length === 0 && (
@@ -259,232 +399,259 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
         </p>
       )}
 
-      {generaciones !== null && generaciones.length > 0 && (
-        <>
-          <div className="filtros-revision">
-            <label>
-              Perfil
-              <select value={perfil} onChange={(e) => elegirPerfil(e.target.value)}>
-                <option value="todos">Todos</option>
-                {perfiles.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Generación
-              <select
-                value={generacionId ?? ""}
-                onChange={(e) => setGeneracionId(Number(e.target.value))}
-                disabled={generacionesVisibles.length === 0}
-              >
-                {generacionesVisibles.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    #{g.id} · {g.perfil_id} · {formatearFecha(g.creado)} · {g.candidatos_propuestos} candidatos
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Estado
-              <select value={filtro} onChange={(e) => setFiltro(e.target.value as FiltroEstado)}>
-                <option value="todos">Todos</option>
-                <option value="pendiente">Pendientes</option>
-                <option value="aceptado">Aceptados</option>
-                <option value="descartado">Descartados</option>
-              </select>
-            </label>
-            <label>
-              Orden
-              <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
-                <option value="puntuacion">Mayor puntuación</option>
-                <option value="tiempo">Orden en el video</option>
-              </select>
-            </label>
-          </div>
+      {generaciones !== null && generaciones.length > 0 && candidatos !== null && candidatos.length === 0 && (
+        <p className="texto-secundario">Esta generación no propuso ningún candidato.</p>
+      )}
 
-          {generacion !== null && (
-            <p className="texto-secundario" aria-live="polite">
-              Generación #{generacion.id} ({generacion.perfil_id} {generacion.perfil_version}, algoritmo{" "}
-              {generacion.algoritmo_version}): {generacion.revision.pendiente} pendientes,{" "}
-              {generacion.revision.aceptado} aceptados, {generacion.revision.descartado} descartados.{" "}
-              {generacion.candidatos_rechazados} rechazos estadísticos no se revisan.
-            </p>
-          )}
-
-          {generacionesVisibles.length === 0 && (
-            <p className="texto-secundario">No hay generaciones para ese perfil.</p>
-          )}
-
-          {candidatos !== null && candidatos.length === 0 && generacion !== null && (
-            <p className="texto-secundario">Esta generación no propuso ningún candidato.</p>
-          )}
-
-          {candidatos !== null && candidatos.length > 0 && (
-            <div className="revision">
-              <ol className="lista-candidatos" aria-label="Candidatos">
-                {visibles.length === 0 && <li className="texto-secundario">Ningún candidato con ese estado.</li>}
-                {visibles.map((c) => (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      className={`candidato${c.id === seleccionadoId ? " activo" : ""}`}
-                      aria-current={c.id === seleccionadoId ? "true" : undefined}
-                      onClick={() => elegir(c.id)}
-                    >
+      {candidatos !== null && candidatos.length > 0 && (
+        <div className="revision-cuerpo">
+          <ol className="revision-lista" aria-label="Candidatos">
+            {visibles.length === 0 && <li className="texto-secundario">Ningún candidato con ese estado.</li>}
+            {visibles.map((c) => {
+              const activo = c.id === seleccionadoId;
+              const tiempo = fotogramaMasCercano(fotogramas, c.inicio_ms);
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className={`candidato-item${activo ? " activo" : ""}`}
+                    aria-current={activo ? "true" : undefined}
+                    onClick={() => elegir(c.id)}
+                  >
+                    <span className="candidato-miniatura">
+                      {tiempo !== null ? (
+                        // Fotograma del análisis más cercano al inicio del candidato, servido por el proxy.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={urlMiniaturaVideo(videoId, tiempo)} alt="" loading="lazy" />
+                      ) : (
+                        <span className="miniatura-vacia">Sin miniatura</span>
+                      )}
+                    </span>
+                    <span className="candidato-datos">
                       <span className="candidato-tiempo">
                         {formatearTiempoMs(c.inicio_ms)} – {formatearTiempoMs(c.fin_ms)}
                       </span>
-                      <span className="candidato-puntuacion">{c.puntuacion.toFixed(1)}</span>
-                      <span className={`insignia ${claseEstado(c.estado_revision)}`}>
-                        {ETIQUETA_ESTADO[c.estado_revision]}
+                      <span className="candidato-meta">
+                        <span className="candidato-puntuacion">{c.puntuacion.toFixed(1)}</span>
+                        <span className={`chip-estado ${c.estado_revision}`}>{ETIQUETA_ESTADO[c.estado_revision]}</span>
                       </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
 
-              {seleccionado !== null && (
-                <div className="detalle-revision">
-                  {video?.disponible ? (
-                    <>
-                      <video
-                        ref={reproductor}
-                        className="reproductor"
-                        controls
-                        preload="metadata"
-                        src={urlStreamVideo(videoId)}
-                        onTimeUpdate={alAvanzarTiempo}
-                        onError={() =>
-                          setErrorReproduccion("El navegador no puede reproducir este archivo.")
-                        }
-                        onPlaying={() => setErrorReproduccion(null)}
-                      />
-                      {errorReproduccion !== null && (
-                        <p className="texto-secundario" role="status">{errorReproduccion}</p>
-                      )}
-                      <div className="fila-acciones">
-                        <button className="boton secundario pequeno" type="button" onClick={() => reproducirIntervalo(seleccionado)}>
-                          Repetir intervalo (R)
-                        </button>
-                        <span className="texto-secundario">
-                          La reproducción se detiene al final del intervalo. Puede moverse libremente por el video.
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="mensaje-error" role="alert">
-                      El archivo original ya no está en su ruta. Puede revisar los datos, pero no reproducir.
-                    </p>
-                  )}
+          {seleccionado !== null && (
+            <div className="revision-principal">
+              <figure className="reproductor-marco">
+                {video?.disponible ? (
+                  <video
+                    ref={reproductor}
+                    controls
+                    preload="metadata"
+                    src={urlStreamVideo(videoId)}
+                    onTimeUpdate={alAvanzarTiempo}
+                    onSeeking={alBuscarVideo}
+                    onError={() => setErrorReproduccion("El navegador no puede reproducir este archivo.")}
+                    onPlaying={() => setErrorReproduccion(null)}
+                  />
+                ) : (
+                  <p className="mensaje-error" role="alert">
+                    El archivo original ya no está en su ruta. Puede revisar los datos, pero no reproducir.
+                  </p>
+                )}
+                {errorReproduccion !== null && <figcaption role="status">{errorReproduccion}</figcaption>}
+              </figure>
 
-                  <dl className="detalles">
-                    <dt>Puntuación del evento</dt>
-                    <dd>
-                      {seleccionado.puntuacion.toFixed(1)}{" "}
-                      <span className="insignia neutral">{seleccionado.nivel ?? "sin nivel"}</span>
-                    </dd>
-                    <dt>Intervalo</dt>
-                    <dd>
-                      {formatearTiempoMs(seleccionado.inicio_ms)} – {formatearTiempoMs(seleccionado.fin_ms)} (
-                      {(seleccionado.duracion_ms / 1000).toFixed(0)} s)
-                    </dd>
-                    <dt>Núcleo del evento</dt>
-                    <dd>
-                      {formatearTiempoMs(seleccionado.nucleo_inicio_ms)} – {formatearTiempoMs(seleccionado.nucleo_fin_ms)}
-                      {seleccionado.advertencias.includes("nucleo_corto") && " (núcleo corto, menos de 5 s)"}
-                    </dd>
-                    <dt>Señales</dt>
-                    <dd>
-                      {Object.entries(seleccionado.familias)
-                        .filter(([, activa]) => activa)
-                        .map(([familia]) => etiquetaFamilia(familia))
-                        .join(", ") || "Ninguna"}
-                    </dd>
-                    <dt>Aportan más</dt>
-                    <dd>
-                      {contribucionesPrincipales(seleccionado.desglose)
-                        .map((c) => `${c.etiqueta} (${c.valor.toFixed(1)})`)
-                        .join("; ") || "Sin contribución relevante"}
-                    </dd>
-                    <dt>Cambios de escena</dt>
-                    <dd>{seleccionado.eventos.length}</dd>
-                    <dt>Generación</dt>
-                    <dd>#{seleccionado.generacion_id}</dd>
-                  </dl>
-
-                  <div className="decision">
-                    <label htmlFor="comentario-revision">Motivo o comentario (opcional)</label>
-                    <textarea
-                      id="comentario-revision"
-                      value={comentario}
-                      maxLength={500}
-                      rows={2}
-                      onChange={(e) => setComentario(e.target.value)}
-                    />
-                    <div className="fila-acciones">
-                      <button
-                        className="boton aceptar"
-                        type="button"
-                        disabled={guardando || seleccionado.estado_revision === "aceptado"}
-                        onClick={() => void decidir("aceptado")}
-                      >
-                        Aceptar (A)
-                      </button>
-                      <button
-                        className="boton peligro"
-                        type="button"
-                        disabled={guardando || seleccionado.estado_revision === "descartado"}
-                        onClick={() => void decidir("descartado")}
-                      >
-                        Descartar (D)
-                      </button>
-                      <button
-                        className="boton secundario"
-                        type="button"
-                        disabled={guardando || seleccionado.estado_revision === "pendiente"}
-                        onClick={() => void decidir("pendiente")}
-                      >
-                        Volver a pendiente (U)
-                      </button>
-                      <span className="texto-secundario">
-                        Estado actual: {ETIQUETA_ESTADO[seleccionado.estado_revision]}. J/K o flechas: siguiente y anterior.
-                      </span>
-                    </div>
-                  </div>
-
-                  <h3 className="titulo-historial">Historial de revisiones</h3>
-                  {historial.length === 0 ? (
-                    <p className="texto-secundario">Sin revisiones todavía.</p>
-                  ) : (
-                    <ul className="historial">
-                      {[...historial].reverse().map((h) => (
-                        <li key={h.id}>
-                          <strong>{ETIQUETA_ESTADO[h.estado_anterior]} → {ETIQUETA_ESTADO[h.decision]}</strong>{" "}
-                          <span className="texto-secundario">{formatearFecha(h.creado)}</span>
-                          {h.comentario !== null && <div>{h.comentario}</div>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+              <div className="candidato-resumen">
+                <div className="tiempos">
+                  <span className="tiempo-grande">
+                    {formatearTiempoMs(seleccionado.inicio_ms)} – {formatearTiempoMs(seleccionado.fin_ms)}
+                  </span>
+                  <span className="texto-secundario">
+                    Duración {(seleccionado.duracion_ms / 1000).toFixed(0)} s · Núcleo {formatearTiempoMs(seleccionado.nucleo_inicio_ms)}–{formatearTiempoMs(seleccionado.nucleo_fin_ms)}
+                    {seleccionado.advertencias.includes("nucleo_corto") && " (núcleo corto)"}
+                  </span>
                 </div>
+                <div className="puntuacion-bloque">
+                  <span className="puntuacion-valor">{seleccionado.puntuacion.toFixed(1)}</span>
+                  <span className="texto-secundario" title="Orden relativo dentro de este video, no una probabilidad">
+                    Puntuación del evento · nivel relativo {seleccionado.nivel ?? "sin nivel"}
+                  </span>
+                </div>
+                <span className={`chip-estado grande ${seleccionado.estado_revision}`}>
+                  {ETIQUETA_ESTADO[seleccionado.estado_revision]}
+                </span>
+              </div>
+
+              <div className="acciones-revision">
+                <button
+                  className="boton aceptar"
+                  type="button"
+                  disabled={guardando || seleccionado.estado_revision === "aceptado"}
+                  onClick={() => void decidir("aceptado")}
+                >
+                  Aceptar <kbd>A</kbd>
+                </button>
+                <button
+                  className="boton peligro"
+                  type="button"
+                  disabled={guardando || seleccionado.estado_revision === "descartado"}
+                  onClick={() => void decidir("descartado")}
+                >
+                  Descartar <kbd>D</kbd>
+                </button>
+                <button
+                  className="boton secundario"
+                  type="button"
+                  disabled={guardando || seleccionado.estado_revision === "pendiente"}
+                  onClick={() => void decidir("pendiente")}
+                >
+                  Volver a pendiente <kbd>U</kbd>
+                </button>
+                <button className="boton secundario" type="button" onClick={() => reproducirIntervalo(seleccionado)}>
+                  Repetir intervalo <kbd>R</kbd>
+                </button>
+              </div>
+
+              <div className="comentario-revision">
+                <label htmlFor="comentario-revision">Motivo o comentario (opcional)</label>
+                <textarea
+                  id="comentario-revision"
+                  value={comentario}
+                  maxLength={500}
+                  rows={2}
+                  onChange={(e) => setComentario(e.target.value)}
+                />
+              </div>
+
+              {seleccionado.estado_revision === "aceptado" ? (
+                <section className="exportar-candidato" aria-labelledby="titulo-exportar-candidato">
+                  <h2 id="titulo-exportar-candidato">Exportar este clip</h2>
+                  <div className="exportar-formatos">
+                    <label>
+                      Formato
+                      <select value={formato} onChange={(e) => setFormato(e.target.value as FormatoExportacion)}>
+                        <option value="original">Original (resolución de la fuente)</option>
+                        <option value="vertical_9_16">Vertical 9:16 (1080 x 1920)</option>
+                      </select>
+                    </label>
+                    <button
+                      className="boton"
+                      type="button"
+                      disabled={exportando || exportacionVigente(exportaciones, seleccionado.id, formato)?.estado === "completado" || enCursoCandidato(exportaciones, seleccionado.id, formato)}
+                      onClick={() => void exportarSeleccionado(formato)}
+                    >
+                      Exportar {ETIQUETA_FORMATO[formato].toLowerCase()}
+                    </button>
+                  </div>
+                  <ul className="exportar-estados">
+                    {exportacionesSeleccion.map(({ formato: f, vigente }) => (
+                      <li key={f}>
+                        <span>{ETIQUETA_FORMATO[f]}</span>
+                        <EstadoExportacionFila exportacion={vigente} />
+                      </li>
+                    ))}
+                  </ul>
+                  {mensajeExport !== null && <p className="texto-secundario" role="status">{mensajeExport}</p>}
+                  <p className="texto-secundario">
+                    Los clips usan exactamente el intervalo de este candidato. El video original no se modifica.{" "}
+                    <Link href={`/proyectos/${proyectoId}/videos/${videoId}/exportacion`}>Ver todas las exportaciones</Link>
+                  </p>
+                </section>
+              ) : (
+                <p className="texto-secundario">Acepte este candidato para poder exportarlo.</p>
               )}
+
+              <details className="detalles-candidato">
+                <summary>Detalles, señales e historial</summary>
+                <dl className="detalles">
+                  <dt>Señales activas</dt>
+                  <dd>
+                    {Object.entries(seleccionado.familias)
+                      .filter(([, activa]) => activa)
+                      .map(([familia]) => etiquetaFamilia(familia))
+                      .join(", ") || "Ninguna"}
+                  </dd>
+                  <dt>Aportan más</dt>
+                  <dd>
+                    {contribucionesPrincipales(seleccionado.desglose)
+                      .map((c) => `${c.etiqueta} (${c.valor.toFixed(1)})`)
+                      .join("; ") || "Sin contribución relevante"}
+                  </dd>
+                  <dt>Cambios de escena</dt>
+                  <dd>{seleccionado.eventos.length}</dd>
+                  <dt>Miniatura</dt>
+                  <dd>
+                    {fotogramaMasCercano(fotogramas, seleccionado.inicio_ms) !== null
+                      ? `Fotograma del análisis en ${formatearTiempoMs(fotogramaMasCercano(fotogramas, seleccionado.inicio_ms) ?? 0)}`
+                      : "Sin análisis de video"}
+                  </dd>
+                  <dt>Generación</dt>
+                  <dd>#{seleccionado.generacion_id}</dd>
+                </dl>
+                <h3 className="titulo-historial">Historial de revisiones</h3>
+                {historial.length === 0 ? (
+                  <p className="texto-secundario">Sin revisiones todavía.</p>
+                ) : (
+                  <ul className="historial">
+                    {[...historial].reverse().map((h) => (
+                      <li key={h.id}>
+                        <strong>{ETIQUETA_ESTADO[h.estado_anterior]} → {ETIQUETA_ESTADO[h.decision]}</strong>{" "}
+                        <span className="texto-secundario">{formatearFecha(h.creado)}</span>
+                        {h.comentario !== null && <div>{h.comentario}</div>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   );
+}
+
+/** Estado de una exportación en una fila de la lista del clip, con su descarga si ya está lista. */
+function EstadoExportacionFila({ exportacion }: { exportacion: Exportacion | null }) {
+  if (exportacion === null) return <span className="texto-secundario">Sin exportar</span>;
+  if (exportacion.estado === "completado") {
+    return (
+      <span className="estado-exportacion">
+        <span className="insignia ok">{ETIQUETA_ESTADO_EXPORTACION.completado}</span>
+        <span className="texto-secundario">{formatearDuracionMs(exportacion.duracion_ms)}</span>
+        <a className="boton secundario pequeno" href={urlDescargaExportacion(exportacion.id)} download>
+          Descargar
+        </a>
+      </span>
+    );
+  }
+  if (exportacion.estado === "fallido") {
+    return (
+      <span className="estado-exportacion">
+        <span className="insignia error">{ETIQUETA_ESTADO_EXPORTACION.fallido}</span>
+        <span className="texto-secundario">{exportacion.error ?? "Sin detalle"}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="estado-exportacion">
+      <span className="insignia aviso">{ETIQUETA_ESTADO_EXPORTACION[exportacion.estado]}</span>
+    </span>
+  );
+}
+
+function enCursoCandidato(exportaciones: readonly Exportacion[], candidatoId: number, formato: FormatoExportacion): boolean {
+  const vigente = exportacionVigente(exportaciones, candidatoId, formato);
+  return vigente !== null && (vigente.estado === "en_cola" || vigente.estado === "procesando");
 }
 
 function contarRevision(candidatos: Candidato[]): Record<EstadoRevision, number> {
   const conteo: Record<EstadoRevision, number> = { pendiente: 0, aceptado: 0, descartado: 0 };
   for (const c of candidatos) conteo[c.estado_revision] += 1;
   return conteo;
-}
-
-function claseEstado(estado: EstadoRevision): string {
-  return estado === "aceptado" ? "ok" : estado === "descartado" ? "error" : "neutral";
 }
 
 function mensajeDe(error: unknown): string {

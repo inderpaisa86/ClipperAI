@@ -76,8 +76,8 @@ def test_migracion_conserva_registros_indices_y_referencias(tmp_path):
     antes = _foto(conexion)
     version = aplicar_migraciones(conexion)
 
-    assert version == 9
-    assert conexion.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert version == 10
+    assert conexion.execute("PRAGMA user_version").fetchone()[0] == 10
     assert _foto(conexion)["analisis"] == antes["analisis"]
     assert _foto(conexion)["senales"] == antes["senales"] == 2
     assert _foto(conexion)["fotogramas"] == antes["fotogramas"] == 1
@@ -148,7 +148,7 @@ def test_migracion_es_idempotente(tmp_path):
     _poblar(conexion)
     aplicar_migraciones(conexion)
     antes = _foto(conexion)
-    assert aplicar_migraciones(conexion) == 9
+    assert aplicar_migraciones(conexion) == 10
     assert _foto(conexion) == antes
 
 
