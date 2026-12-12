@@ -98,7 +98,23 @@ export type Candidato = {
   familias: Record<string, boolean>;
   eventos: { tipo: string; inicio_s: number }[];
   estado_revision: EstadoRevision;
+  /** Opcionales: respuestas del backend anteriores a D-088 no los incluyen. */
+  transcripcion?: EstadoTranscripcionCandidato;
+  contenido_fuente?: FuenteContenido | null;
 };
+
+export type CoberturaTranscripcion = "completa" | "parcial";
+
+/** Estado de la transcripción en el intervalo del candidato, calculado por el backend. */
+export type EstadoTranscripcionCandidato = {
+  disponible: boolean;
+  cobertura: CoberturaTranscripcion | null;
+  texto_suficiente: boolean;
+  subtitulos: boolean;
+};
+
+/** De dónde sale el texto vigente del candidato. */
+export type FuenteContenido = "senales" | "transcripcion" | "ninguna";
 
 export type Revision = {
   id: number;

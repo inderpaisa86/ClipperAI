@@ -1364,6 +1364,15 @@ select {
   padding: 0.25rem 0.75rem;
 }
 
+/* Estado de transcripción y origen del texto en la tarjeta de candidato. Discreto: no compite con el estado de revisión. */
+.chip-transcripcion {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.68rem;
+  color: var(--texto-secundario);
+}
+
 .revision-principal {
   display: grid;
   gap: 1rem;

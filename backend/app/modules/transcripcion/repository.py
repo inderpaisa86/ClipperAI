@@ -157,3 +157,10 @@ def palabras_en_intervalo(
         "WHERE transcripcion_id = ? AND fin_ms > ? AND inicio_ms < ? ORDER BY inicio_ms, indice",
         (transcripcion_id, inicio_ms, fin_ms),
     ).fetchall()
+
+
+def todas_las_palabras(conexion: sqlite3.Connection, transcripcion_id: int) -> list[sqlite3.Row]:
+    return conexion.execute(
+        "SELECT indice, inicio_ms, fin_ms, texto FROM palabras_transcripcion WHERE transcripcion_id = ? ORDER BY inicio_ms, indice",
+        (transcripcion_id,),
+    ).fetchall()

@@ -190,16 +190,10 @@ COBERTURA_COMPLETA = "completa"
 COBERTURA_PARCIAL = "parcial"
 
 
-def de_intervalo(conexion: sqlite3.Connection, video_id: int, inicio_ms: int, fin_ms: int) -> dict[str, Any] | None:
-    """Transcripción terminada del video que se solapa con el intervalo.
-
-    Prefiere la más reciente que cubre el intervalo por completo. Si ninguna lo cubre, devuelve una parcial. Sin
-    solapes devuelve None. Nunca combina transcripciones: cada clip usa una sola fuente.
-    """
+def _elegir(completadas: list[sqlite3.Row], inicio_ms: int, fin_ms: int) -> dict[str, Any] | None:
+    """Regla de elección: la más reciente que cubre el intervalo; si ninguna, una parcial; si no hay solapes, None."""
     solapadas = [
-        fila
-        for fila in repository.completadas_de_video(conexion, video_id)
-        if fila["fin_ms"] > inicio_ms and fila["inicio_ms"] < fin_ms
+        fila for fila in completadas if fila["fin_ms"] > inicio_ms and fila["inicio_ms"] < fin_ms
     ]
     for fila in solapadas:
         if fila["inicio_ms"] <= inicio_ms and fila["fin_ms"] >= fin_ms:
@@ -207,6 +201,53 @@ def de_intervalo(conexion: sqlite3.Connection, video_id: int, inicio_ms: int, fi
     if solapadas:
         return {"transcripcion_id": solapadas[0]["id"], "cobertura": COBERTURA_PARCIAL}
     return None
+
+
+def de_intervalo(conexion: sqlite3.Connection, video_id: int, inicio_ms: int, fin_ms: int) -> dict[str, Any] | None:
+    """Transcripción terminada del video que se solapa con el intervalo. Nunca combina transcripciones."""
+    return _elegir(repository.completadas_de_video(conexion, video_id), inicio_ms, fin_ms)
+
+
+def estado_de_intervalos(
+    conexion: sqlite3.Connection, video_id: int, intervalos: list[tuple[int, int]]
+) -> list[dict[str, Any]]:
+    """Estado de transcripción de cada intervalo, con una sola carga por transcripción y no por intervalo.
+
+    Por intervalo: `disponible`, `cobertura`, `palabras_texto` (palabras de los segmentos que pertenecen al intervalo)
+    y `subtitulos` (cobertura completa y palabras con tiempo en el intervalo). Calcula lo mismo que
+    `textos_del_intervalo` y `subtitulos_del_intervalo`.
+    """
+    completadas = repository.completadas_de_video(conexion, video_id)
+    referencias = [_elegir(completadas, inicio, fin) for inicio, fin in intervalos]
+    cargadas: dict[int, tuple[list[sqlite3.Row], list[sqlite3.Row]]] = {}
+    for referencia in referencias:
+        if referencia is not None and referencia["transcripcion_id"] not in cargadas:
+            tid = referencia["transcripcion_id"]
+            cargadas[tid] = (repository.todos_los_segmentos(conexion, tid), repository.todas_las_palabras(conexion, tid))
+
+    salida: list[dict[str, Any]] = []
+    for (inicio, fin), referencia in zip(intervalos, referencias):
+        if referencia is None:
+            salida.append({"disponible": False, "cobertura": None, "palabras_texto": 0, "subtitulos": False})
+            continue
+        segmentos, palabras = cargadas[referencia["transcripcion_id"]]
+        textos = srt.recortar_al_intervalo(
+            [(fila["inicio_ms"], fila["fin_ms"], fila["texto"]) for fila in segmentos], inicio, fin
+        )
+        completa = referencia["cobertura"] == COBERTURA_COMPLETA
+        elementos_srt = palabras if palabras else segmentos
+        con_palabras = srt.recortar_al_intervalo(
+            [(fila["inicio_ms"], fila["fin_ms"], fila["texto"]) for fila in elementos_srt], inicio, fin
+        )
+        salida.append(
+            {
+                "disponible": True,
+                "cobertura": referencia["cobertura"],
+                "palabras_texto": sum(len(texto.split()) for _, _, texto in textos),
+                "subtitulos": completa and bool(con_palabras),
+            }
+        )
+    return salida
 
 
 def textos_del_intervalo(

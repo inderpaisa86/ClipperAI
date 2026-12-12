@@ -36,3 +36,17 @@ def listar(conexion: sqlite3.Connection, candidato_id: int) -> list[sqlite3.Row]
 
 def obtener(conexion: sqlite3.Connection, contenido_id: int) -> sqlite3.Row | None:
     return conexion.execute(f"SELECT {COLUMNAS} FROM contenidos_clip WHERE id = ?", (contenido_id,)).fetchone()
+
+
+def fuentes_vigentes(conexion: sqlite3.Connection, candidato_ids: list[int]) -> dict[int, str]:
+    """Fuente (`senales`, `transcripcion` o `ninguna`) de la versión vigente de cada candidato, en una sola consulta."""
+    if not candidato_ids:
+        return {}
+    marcadores = ", ".join("?" for _ in candidato_ids)
+    filas = conexion.execute(
+        "SELECT candidato_id, fuente FROM contenidos_clip AS c "
+        f"WHERE candidato_id IN ({marcadores}) "
+        "AND numero = (SELECT MAX(numero) FROM contenidos_clip WHERE candidato_id = c.candidato_id)",
+        candidato_ids,
+    ).fetchall()
+    return {int(fila["candidato_id"]): fila["fuente"] for fila in filas}

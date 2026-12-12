@@ -256,3 +256,25 @@ def editar(conexion: sqlite3.Connection, candidato_id: int, edicion: EdicionText
             digest=digest,
         )
     return _fila_a_dict(repository.obtener(conexion, fila_id))
+
+
+def estado_de_candidatos(
+    conexion: sqlite3.Connection, video_id: int, candidatos_lista: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Añade a cada candidato `transcripcion` y `contenido_fuente`. Usa una consulta de transcripción y una de contenido.
+
+    `transcripcion.texto_suficiente` aplica el mismo umbral que el generador (MINIMO_PALABRAS_TEXTO), así que la
+    interfaz no tiene que recalcularlo.
+    """
+    intervalos = [(c["inicio_ms"], c["fin_ms"]) for c in candidatos_lista]
+    estados = transcripciones.estado_de_intervalos(conexion, video_id, intervalos)
+    fuentes = repository.fuentes_vigentes(conexion, [c["id"] for c in candidatos_lista])
+    for candidato, estado in zip(candidatos_lista, estados):
+        candidato["transcripcion"] = {
+            "disponible": estado["disponible"],
+            "cobertura": estado["cobertura"],
+            "texto_suficiente": estado["palabras_texto"] >= generadores.MINIMO_PALABRAS_TEXTO,
+            "subtitulos": estado["subtitulos"],
+        }
+        candidato["contenido_fuente"] = fuentes.get(candidato["id"])
+    return candidatos_lista

@@ -1421,3 +1421,17 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Persistir el SRT por clip. Se descarta porque añade una tabla o archivos que duplican la transcripción y deben sincronizarse.
 - Crear un SRT vacío cuando no hay texto. Se descarta por el encargo.
 **Consecuencias.** Cada descarga del paquete recalcula los SRT desde la base. Si la transcripción cambia, el paquete nuevo refleja el cambio. Un paquete ya descargado no cambia.
+
+## D-090. Estado de transcripción y fuente del contenido en la lista de candidatos
+**Fecha:** 2026-12-12. Cierre de la integración pedido por el usuario.
+**Estado:** Implementada y verificada con la API real y con el proxy del frontend. Sin migración.
+**Decisión.**
+- `GET /generaciones/{id}/candidatos` añade a cada candidato `transcripcion` (`disponible`, `cobertura`, `texto_suficiente`, `subtitulos`) y `contenido_fuente` (`senales`, `transcripcion`, `ninguna` o null si no hay contenido). Son campos nuevos y aditivos: los consumidores anteriores no cambian.
+- El cálculo es por lote. Una consulta trae las transcripciones completadas del video, una carga de segmentos y palabras por cada transcripción usada, y una consulta trae las fuentes vigentes. No hay consultas por candidato.
+- La composición está en `contenido.service.estado_de_candidatos`, y la llama el router de candidatos. Así `candidates` no depende de la transcripción; el router compone.
+- `texto_suficiente` usa `MINIMO_PALABRAS_TEXTO` del generador. Hay un solo umbral.
+- La interfaz muestra dos etiquetas discretas en la tarjeta del candidato. No añade peticiones.
+**Alternativas descartadas.**
+- Endpoint aparte. Habría añadido una petición por revisión y duplicaría la carga de la lista.
+- Calcular el estado en el frontend a partir de las palabras. Duplicaría la regla del backend y la mantendría en dos sitios.
+**Consecuencias.** La lista hace más trabajo en el servidor, proporcional a las palabras del video. Con videos de varias horas hay que medir ese coste antes de dar el flujo por bueno.

@@ -506,3 +506,96 @@ Decisiones: D-088 (contenido con transcripción) y D-089 (SRT por clip). El mode
 - Scoring, detectores, selección de candidatos y `CLIPPERAI_MODELO_WHISPER` (predeterminado `base`) no se modificaron.
 - No se descargaron modelos ni dependencias. No se crearon migraciones.
 - Sin commits.
+
+## Cierre de la integración: interfaz y validación con video real (2026-12-12)
+
+Decisiones: D-088 y D-089 (sin cambios), y D-090 (estado de transcripción en la lista de candidatos). El modelo
+predeterminado sigue en `base`. No se modificaron scoring, detectores ni selección.
+
+### Implementado
+
+- API: `GET /generaciones/{id}/candidatos` añade `transcripcion` (`disponible`, `cobertura`, `texto_suficiente`,
+  `subtitulos`) y `contenido_fuente` a cada candidato. Carga por lote: sin consultas por candidato.
+- Interfaz: dos etiquetas discretas en la tarjeta de cada candidato, con el estado de transcripción y el origen del
+  texto (`contenido/service.py` → `candidates/router.py` → `lib/api/tipos.ts` → `revision.ts` → `PanelRevision.tsx`).
+  Estilo `.chip-transcripcion` en `globals.css`. Si el backend no envía el campo, la etiqueta no aparece.
+- Validación en carpeta aislada `data\validacion_publicacion` (no `data\clipperai.db`). Scripts en
+  `data\mediciones\transcripcion\validacion_integracion\`.
+
+### Flujo real ejecutado con Warzone.mp4
+
+| Paso | Resultado |
+|---|---|
+| Importación y análisis (audio y video) | Ambos `completado` |
+| Generación de candidatos (perfil gaming) | 25 candidatos: 10 propuestos y 15 rechazados por scoring. No se tocó el scoring |
+| Revisión | Script: aceptados los 5 propuestos de mayor puntuación y descartado el de menor (id 10). Criterio del script, no de una persona |
+| Transcripción del video completo (`base`) | `completado`. 226 segmentos, 1012 palabras, 170 bloques SRT, idioma `es` (0,983) |
+| Exportación | 9 exportaciones `completado` (4 candidatos en original y vertical, 1 en original). El descartado devolvió 409 |
+| Paquete ZIP | `completado`, 17 entradas, 123 424 636 bytes |
+
+Estado de transcripción por candidato (endpoint nuevo):
+
+| Candidato | Tiempo | Transcripción | Texto suficiente | Subtítulos | Fuente del contenido |
+|---|---|---|---|---|---|
+| 3 | 01:07–01:31 | completa | no | no | señales |
+| 1 | 10:06–10:33 | completa | no | no | señales |
+| 2 | 33:09–33:39 | completa | sí | sí | transcripción (luego editado a mano) |
+| 4 | 34:39–34:59 | completa | sí | sí | transcripción |
+| 5 | 42:39–43:08 | completa | no | no | señales |
+
+Los candidatos 3 y 5 no tienen ninguna palabra en su intervalo, y el 1 tiene un solo segmento de 329 s que empieza antes
+del intervalo y cuyo punto medio cae fuera (ver riesgos). Es decir, la falta de SRT es real.
+
+### Comprobado
+
+- Contenido del ZIP (`verificacion_zip.json`):
+  - 17 entradas, sin duplicados, sin nombres inseguros y sin archivos vacíos.
+  - Los 5 MP4 originales y los 5 verticales se leen con `ffprobe`. Original: 1280×720, 30 fps. Vertical: 1080×1920,
+    30 fps. Duraciones: 24, 27, 30, 20 y 29 s, igual que el intervalo de cada candidato.
+  - El SHA-256 de cada MP4 coincide con el registrado en la exportación.
+- SRT:
+  - `subtitulos/clip_03.srt`: 4 bloques, primer inicio 3460 ms. Coincide con la primera palabra de la base en ese
+    intervalo (relativo al clip).
+  - `subtitulos/clip_04.srt`: 2 bloques, primer inicio 14780 ms. Coincide igual.
+  - Tiempos dentro de la duración del clip, sin solapes, UTF-8 con tildes.
+- Contenido: `clip_04` cita el texto transcrito y lleva el aviso de reconocimiento automático. `clip_03` conserva la
+  edición manual («Título escrito a mano», etiqueta `manual`). Los clips 1, 2 y 5 usan señales y avisan de que no hay texto.
+- Índice: «Subtítulos: 2 de 5 clips.» Los clips sin SRT no tienen archivo.
+- Descarga: el ZIP que sirve el proxy del frontend (`/api/backend/paquetes/1/archivo`, la misma ruta que usa la interfaz)
+  es idéntico al generado (mismo SHA-256).
+- Interfaz por proxy: `GET /api/backend/generaciones/1/candidatos?origen=propuesto` devuelve 10 propuestos, los 10 con
+  `transcripcion` y 5 con `contenido_fuente`.
+- Build: `tsc --noEmit`, `eslint` y `next build` pasan sin errores.
+- Base principal (`data\clipperai.db`): sin cambios. Versión 4, 0 análisis, 6 videos.
+- Suite de módulos afectados (candidatos, contenido, paquetes y transcripción): 150 de 150 pasan.
+
+### Riesgos y limitaciones
+
+- Whisper `base` escribe mal con frecuencia. El SRT de `clip_04` tiene «Saco, fraco» y «María», y el de `clip_03` tiene
+  «¿Dóso uno?». Los números de clip del ZIP no coinciden con los ids de candidato de la tabla. La revisión humana antes de publicar sigue siendo necesaria.
+- Segmentos anómalos: un segmento de 329 s («Ha hecho loco») cubre el candidato 1 y no tiene palabras. El punto medio lo
+  asigna fuera del clip, así que no entra. Es correcto para este caso, pero un segmento así puede desplazar texto en otros
+  intervalos. Revisar si conviene asignar por palabras en lugar de por segmento.
+- Coste de la lista de candidatos: la carga de palabras es proporcional al video. No medido con videos de varias horas.
+- Las decisiones de revisión fueron del script, no de una persona. El paquete contiene solo los cinco aceptados.
+
+### Pendiente
+
+- Verificación visual en el navegador. El navegador no arranca: Windows Control de aplicaciones bloqueó el archivo
+  (`WinError 4551`). Pendiente: comprobar las etiquetas de la tarjeta, el estado de carga y error, y la descarga con clic.
+- Revisión humana de las decisiones de candidatos antes de exportar en producción.
+- Coste de la lista con videos de varias horas.
+- Candidatos sin texto: decidir si se muestran como «sin transcripción suficiente» con más detalle.
+
+### No verificado
+
+- Reproducción de los MP4 en un reproductor de video. Solo se verificó con `ffprobe`.
+- Lectura de los SRT en un reproductor.
+- Calidad del texto frente a una referencia humana (WER pendiente, ver secciones anteriores).
+- Candidatos generados con transcripción parcial: el video completo se transcribió, así que este caso no se probó con
+  datos reales. Sí está cubierto por las pruebas sintéticas.
+
+### Estado del repositorio
+
+- Cambios sin commit. `HEAD` sigue en `78ff3c9`.
+- Migraciones: ninguna en esta fase.

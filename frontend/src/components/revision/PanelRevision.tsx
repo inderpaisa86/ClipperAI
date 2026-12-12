@@ -46,6 +46,8 @@ import {
   ETIQUETA_ESTADO,
   contribucionesPrincipales,
   etiquetaFamilia,
+  etiquetaFuenteContenido,
+  etiquetaTranscripcion,
   formatearTiempoMs,
   indiceSiguientePendiente,
   ordenarCandidatos,
@@ -434,6 +436,12 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
                       <span className="candidato-meta">
                         <span className="candidato-puntuacion">{c.puntuacion.toFixed(1)}</span>
                         <span className={`chip-estado ${c.estado_revision}`}>{ETIQUETA_ESTADO[c.estado_revision]}</span>
+                        {etiquetaTranscripcion(c.transcripcion) !== null && (
+                          <span className="chip-transcripcion">{etiquetaTranscripcion(c.transcripcion)}</span>
+                        )}
+                        {etiquetaFuenteContenido(c.contenido_fuente) !== null && (
+                          <span className="chip-transcripcion">{etiquetaFuenteContenido(c.contenido_fuente)}</span>
+                        )}
                       </span>
                     </span>
                   </button>

@@ -9,6 +9,7 @@ import pytest
 from app.db.conexion import conectar, transaccion_inmediata
 from app.db.migraciones import aplicar_migraciones
 from app.modules.candidates import revision
+from app.modules.candidates import service as candidatos
 from app.modules.contenido import generadores, service as contenido
 from app.modules.contenido.generadores import ContextoClip, PlantillasSenales, TranscripcionClip
 from app.modules.transcripcion import service as transcripciones, srt
@@ -237,3 +238,35 @@ def test_sin_transcripcion_una_version_no_queda_desactualizada(bd, video):
     creada = contenido.generar(bd, candidato)
     assert creada["fuente"] == "senales"
     assert contenido.historial(bd, candidato)["desactualizado"] is False
+
+
+def test_estado_de_candidatos_distingue_texto_suficiente_subtitulos_y_ausencia(bd, video):
+    con_texto = _candidato(bd, video, 60_000, 90_000)
+    sin_transcripcion = _candidato(bd, video, 400_000, 430_000)
+    sin_voz = _candidato(bd, video, 200_000, 230_000)
+    insertar(
+        bd,
+        video,
+        0,
+        300_000,
+        segmentos=((61_000, 64_000, "vamos a por el segundo ahora"),),
+        palabras=((61_000, 61_400, "vamos"), (61_500, 61_900, "a"), (62_000, 62_400, "por"), (62_500, 62_900, "el")),
+    )
+    lista = [candidatos.detalle_candidato(bd, cid) for cid in (con_texto, sin_transcripcion, sin_voz)]
+
+    estado = contenido.estado_de_candidatos(bd, video, lista)
+
+    assert estado[0]["transcripcion"] == {
+        "disponible": True, "cobertura": "completa", "texto_suficiente": True, "subtitulos": True,
+    }
+    assert estado[0]["contenido_fuente"] is None, "Sin contenido generado no hay fuente."
+    assert estado[1]["transcripcion"] == {
+        "disponible": False, "cobertura": None, "texto_suficiente": False, "subtitulos": False,
+    }
+    assert estado[2]["transcripcion"] == {
+        "disponible": True, "cobertura": "completa", "texto_suficiente": False, "subtitulos": False,
+    }
+
+    contenido.generar(bd, con_texto)
+    tras_generar = contenido.estado_de_candidatos(bd, video, [candidatos.detalle_candidato(bd, con_texto)])
+    assert tras_generar[0]["contenido_fuente"] == "transcripcion"

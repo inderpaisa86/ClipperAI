@@ -1,4 +1,9 @@
-import type { Candidato, EstadoRevision } from "@/lib/api/tipos";
+import type {
+  Candidato,
+  EstadoRevision,
+  EstadoTranscripcionCandidato,
+  FuenteContenido,
+} from "@/lib/api/tipos";
 
 export type Orden = "puntuacion" | "tiempo";
 
@@ -67,4 +72,24 @@ export function indiceSiguientePendiente(ordenados: readonly Candidato[], actual
     }
   }
   return null;
+}
+
+/**
+ * Etiqueta de la transcripción del intervalo del candidato. Null si el backend no envió el dato (respuestas anteriores).
+ * Sin transcripción suficiente significa que hay transcripción, pero con menos de cuatro palabras en el intervalo.
+ */
+export function etiquetaTranscripcion(estado: EstadoTranscripcionCandidato | undefined): string | null {
+  if (estado === undefined) return null;
+  if (!estado.disponible) return "Sin transcripción";
+  if (estado.subtitulos) return "Subtítulos disponibles";
+  if (!estado.texto_suficiente) return "Sin transcripción suficiente";
+  return estado.cobertura === "parcial" ? "Transcripción parcial" : "Transcripción disponible";
+}
+
+/** Origen del texto vigente del candidato. Null si todavía no hay contenido generado. */
+export function etiquetaFuenteContenido(fuente: FuenteContenido | null | undefined): string | null {
+  if (fuente === undefined || fuente === null) return null;
+  if (fuente === "transcripcion") return "Texto de transcripción";
+  if (fuente === "senales") return "Texto por señales";
+  return "Sin texto automático";
 }
