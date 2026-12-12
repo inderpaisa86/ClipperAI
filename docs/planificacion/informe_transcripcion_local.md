@@ -165,3 +165,344 @@ Conclusión: el texto no sirve para publicar sin revisión humana. Los tiempos s
 - Lectura del SRT en un reproductor.
 - Comportamiento con audio de otros juegos o con habla limpia.
 - Modelos distintos de `base`.
+
+## Comparación base frente a small (2026-12-12)
+
+Esta sección añade la medición de `small` y repite `base` con el mismo script. Las secciones anteriores no se modifican.
+La recomendación de este informe sustituye a la de «Recomendación» solo como propuesta. La decisión queda en D-086 de
+`docs/decisiones.md`, pendiente de aprobación.
+
+### Condiciones de la prueba
+
+- Video: `C:\Users\inder\Downloads\Warzone.mp4` (736,4 MB). Es idéntico en tamaño al de `OneDrive\Desktop\warzone`.
+- Tramo: 1406,0 s a 2006,0 s (10 minutos centrales), igual que la medición de `base` de 2026-11-30.
+- Procedimiento: el camino real de la aplicación (FFmpeg por tubería, PCM mono 16 kHz, cola de trabajos). Se usó el
+  script `data\mediciones\transcripcion\medir_transcripcion_modelo.py`, que solo cambia el nombre del modelo.
+- Hilos: 4. CPU, INT8, `word_timestamps`, `local_files_only`.
+- Variantes: condicionada (valor del motor) y sin condicionar. Las dos se repitieron para ambos modelos.
+- Modelos: `base` (145 MB) y `small` (483,5 MB). `small` se descargó con la autorización del usuario y su integridad
+  quedó comprobada con los tres archivos requeridos y el tamaño de `model.bin` (483 546 902 bytes). `tiny` no se descargó.
+- Original: en las ocho mediciones, `original_sin_cambios` fue `true`.
+- Equipo: RAM libre antes de cada ejecución entre 3,45 y 3,62 GB.
+
+Nota: la medición de `base` del 2026-11-30 se hizo con un script anterior y dio 132 palabras en la variante
+condicionada. La repetición con el script nuevo dio 151 palabras para la misma configuración. Esa diferencia muestra
+variación entre ejecuciones. Los archivos anteriores se conservan sin cambios.
+
+### Tabla comparativa
+
+| Métrica | base condicionado | base sin condicionar | small condicionado | small sin condicionar |
+|---|---|---|---|---|
+| Tiempo total | 42,5 s | 29,7 s | 29,3 s | 19,9 s |
+| Transcripción | 41,1 s | 28,4 s | 22,9 s | 17,6 s |
+| Velocidad real (600 s / transcripción) | 14,6× | 21,1× | 26,3× | 34,1× |
+| Pico de memoria del proceso Python | 509,3 MB | 503,2 MB | 755,8 MB | 756,1 MB |
+| RAM libre antes / después | 3587 / 3608 MB | 3621 / 3580 MB | 3451 / 3514 MB | 3558 / 3657 MB |
+| Idioma detectado | es (0,975) | es (0,975) | es (0,953) | es (0,953) |
+| Segmentos del motor | 18 | 32 | 29 | 30 |
+| Palabras | 151 | 173 | 153 | 143 |
+| Bloques SRT | 29 | 30 | 28 | 25 |
+| Advertencias o errores | Ninguno | Ninguno | Ninguno | Ninguno |
+| Solapes, desorden o bloques vacíos | 0 | 0 | 0 | 0 |
+
+Las cifras de memoria vienen de `PeakWorkingSetSize` dentro del proceso. El muestreo externo cada segundo queda por
+debajo (small: 689 MB y 634 MB), porque no captura picos breves. Para `small` también se registró la carga del modelo
+(1,58 s y 1,47 s) y la decodificación (4,71 s y 0,72 s). La primera decodificación fue más lenta, probablemente por caché
+de disco en frío.
+
+Las cifras de tiempo no son fiables todavía. Con la misma configuración, `base` tardó 46,8 s en la primera medición y
+42,5 s en la repetición. Además, `small` tardó menos que `base` en esta muestra, lo contrario de lo que se esperaría por
+tamaño del modelo. No hay suficientes repeticiones para afirmar cuál es más rápido.
+
+### Evaluación cualitativa
+
+No hay transcripción de referencia, así que no se calcula WER ni ninguna precisión porcentual. La revisión es manual.
+
+**Mejoras de `small` frente a `base` (condicionada):**
+
+- Puntuación y mayúsculas. Ejemplo, bloque 16: `anoche, buen día ¿Qué está haciendo?` frente a `noche, bueno, el día,
+  que está haciendo,` en `base`.
+- Frases más coherentes en varios bloques. Ejemplo, bloques 26 a 28: `small` escribe «¿el que le metió solo es uno? No,
+  todos están lejos». `base` escribe «Susano, que ha revento solo sueno? Lo Tutu es San Devalio», donde aparecen términos
+  sin sentido.
+- `base` tiene más fragmentos sin sentido: «C -Cai, algunos tienen el mismo Cai, con un virus» (bloque 29) y «ahi
+  waterproof» (bloque 24).
+
+**Mejoras de `small` frente a `base` (sin condicionar):**
+
+- `base` repite frases: «¿Caleces? ¿Caleces? ¿Caleces?» (bloque 23) y «¡Aquí no tienes el mes, ¿no? ¡Aquí no tienes el
+  mes, ¿no?» (bloque 30). En la medición anterior de `base`, «a lo mejor» aparecía cinco veces.
+- `small` repite también: «Va en todo, va en todo, va en todo» (bloque 10). Es un bucle menor, pero existe.
+
+**Errores que se mantienen en `small`:**
+
+- Palabras inventadas o nombres dudosos: «Oye Bruce» (bloque 1), «Valine» (bloque 1), «Oye Shisha» (bloque 20) y «Dale,
+  jose» (bloque 21, en la variante sin condicionar). No se pueden verificar sin escuchar el audio.
+- Frases rotas o mal reconocidas: «me he acabatido» (bloque 2), «Uy, goon, orrea» (bloque 8), «aronición» (bloque 13).
+- Vocabulario de juego: «fusil» aparece bien en ambos modelos. «Munición» aparece en la variante sin condicionar de
+  `small` y puede ser correcto o no; no se puede confirmar.
+
+**Huecos comunes:** todas las versiones dejan sin texto el tramo de 25:31 a 30:34. Puede ser música, silencio o habla que
+el filtro de voz descartó. No se puede separar el efecto del modelo sin revisar el audio.
+
+**Tiempos:** en las cuatro variantes, las marcas son coherentes. Ningún bloque se solapa, no hay bloques vacíos y el
+orden es correcto (comprobado con un script sobre los cuatro SRT).
+
+### Impacto de rendimiento y memoria
+
+- Memoria: `small` usó unos 250 MB más en el pico del proceso (756 MB frente a 503-509 MB, un 49 % más). Con 3,4 GB
+  libres antes de cada ejecución, cabe en este equipo. La memoria de la hora completa no se midió.
+- Tiempo: con los datos disponibles no se puede afirmar una diferencia. Una estimación lineal con el peor caso de cada
+  modelo daría unos 2,8 min para `small` y 4,4 min para `base` en una hora. Es una estimación, no una medición.
+
+### Recomendación técnica
+
+`small` produce transcripciones más coherentes en esta muestra, con menos bucles y mejor puntuación, y el coste de
+memoria (+250 MB) es asumible. Con una sola muestra de 10 minutos y sin referencia, la mejora no está cuantificada.
+Recomiendo proponer `small` como modelo predeterminado, pero no cambiarlo todavía. Antes conviene:
+
+1. Repetir la medición de tiempo al menos tres veces por modelo, para aislar la variación del equipo.
+2. Crear una transcripción humana de 1 o 2 minutos del mismo tramo y calcular WER.
+3. Probar un segundo tramo de otro video para no depender de una sola muestra.
+
+El modelo predeterminado sigue en `base` (`CLIPPERAI_MODELO_WHISPER`), y el código no cambió.
+
+### Implementado
+
+- `data\models\whisper\small` descargado (483,5 MB). Se conserva `base`.
+- `data\mediciones\transcripcion\medir_transcripcion_modelo.py`, script nuevo que parametriza el modelo.
+- Resultados, SRT, segmentos y logs con prefijos `small_*` y `base_recheck_*` en `data\mediciones\transcripcion\`.
+- Esta sección del informe y la entrada D-086 en `docs/decisiones.md`.
+
+### Comprobado
+
+- `small` cargado con `local_files_only` en las dos variantes. Estado `completado`, idioma `es`.
+- Los cuatro SRT no tienen solapes, desorden ni bloques vacíos.
+- El video original no cambió en ninguna ejecución.
+- Los números de la tabla salen de los archivos `resultado_*.json` y de los muestreos CSV.
+
+### Pendiente
+
+- Repetir tiempos (mínimo tres ejecuciones por modelo).
+- Transcripción de referencia de 1 o 2 minutos y WER.
+- Segundo tramo de otro video.
+- Decisión del usuario sobre el modelo predeterminado (D-086).
+- Medir la hora completa solo después de decidir el modelo.
+
+### No verificado
+
+- Precisión numérica (WER). No hay referencia.
+- Velocidad real en comparación entre modelos. La muestra es pequeña y la variación es alta.
+- Memoria de la hora completa.
+- Si las palabras «Bruce», «Valine», «Shisha» y «jose» son reales o inventadas.
+- Calidad fuera de este tramo.
+
+## Validación final de Whisper antes de elegir el predeterminado (2026-12-12, segunda ronda)
+
+Esta ronda completa las mediciones de la sección anterior. Su alcance es limitado: el predeterminado no cambia, y el
+usuario debe aprobar cualquier cambio (D-087).
+
+### 1. Tres repeticiones por modelo (mismo tramo, variante condicionada)
+
+Condiciones: mismo video (`Downloads\Warzone.mp4`), tramo 1406,0 s a 2006,0 s, 4 hilos, INT8, `vad_filter=True`
+(valor fijo del adaptador), `word_timestamps`, mismo script (`medir_transcripcion_modelo.py`). Cada ejecución es un proceso
+nuevo: el modelo no estaba cargado en memoria y se leyó del disco. Los archivos del modelo no cambiaron.
+
+| Ejecución | Tiempo total | Carga del modelo | Transcripción | Pico del proceso | RAM libre antes / después | Palabras | Bloques SRT |
+|---|---|---|---|---|---|---|---|
+| base, 1 | 34,33 s | 0,64 s | 32,86 s | 509,8 MB | 3524 / 3556 MB | 122 | 26 |
+| base, 2 | 49,81 s | 0,80 s | 48,04 s | 509,0 MB | 3261 / 3171 MB | 155 | 29 |
+| base, 3 | 27,32 s | 0,55 s | 25,83 s | 506,4 MB | 2561 / 2524 MB | 178 | 27 |
+| small, 1 | 28,65 s | 1,38 s | 26,45 s | 756,1 MB | 3592 / 3346 MB | 153 | 28 |
+| small, 2 | 35,72 s | 1,41 s | 33,49 s | 756,0 MB | 3231 / 2486 MB | 153 | 28 |
+| small, 3 | 37,08 s | 3,55 s | 31,52 s | 756,0 MB | 1292 / 2073 MB | 153 | 28 |
+
+Estadísticas sobre el tiempo total (3 ejecuciones por modelo):
+
+| Medida | base | small |
+|---|---|---|
+| Media | 37,15 s | 33,82 s |
+| Mediana | 34,33 s | 35,72 s |
+| Mín / máx | 27,32 / 49,81 s | 28,65 / 37,08 s |
+| Desviación estándar | 11,51 s | 4,53 s |
+| Coeficiente de variación | 31 % | 13,4 % |
+| Velocidad real (600 s / transcripción media) | 16,9× | 19,7× |
+
+Lectura:
+
+- La velocidad no separa los modelos con claridad. Las medianas se invierten respecto de las medias, y la dispersión
+  de `base` es mucho mayor.
+- La RAM libre del sistema varió entre 1,3 y 3,6 GB entre ejecuciones. La ejecución 3 de `small` empezó con 1,3 GB libres
+  y su carga del modelo fue de 3,55 s, frente a 1,4 s en las otras. La presión de memoria del host afecta a los tiempos.
+- El pico del proceso Python es estable: 506 a 510 MB para `base` y 756 MB para `small`.
+- La salida de `base` no es reproducible: la misma configuración produjo 122, 155 y 178 palabras, y en la medición
+  anterior dio 132 y 151. `small` produjo 153 palabras y 28 bloques en las tres ejecuciones. Esto no prueba calidad, pero
+  sí que la salida de `small` es más estable.
+
+### 2. Segunda muestra audiovisual: BLOQUEADA
+
+No hay otro video de duración comparable en el equipo. Se buscaron en `Videos`, `Downloads`, `Desktop`,
+`OneDrive\Desktop` y `C:\Jose`. Solo existen dos grabaciones de pantalla de 7,6 s cada una, con el mismo tamaño y duración
+(probablemente duplicados). Un fragmento de 7,6 s no es comparable con 10 minutos. No se usaron.
+
+Para cerrar este punto hace falta un video de unos 10 minutos con características distintas a Warzone (por ejemplo, habla
+sin juego), y que el usuario indique su ruta.
+
+### 3. Referencia humana y WER: PENDIENTE
+
+No se fabricó ninguna referencia y no se usó una transcripción automática como referencia.
+
+Procedimiento preparado: `data\mediciones\transcripcion\calcular_wer.py`.
+
+- Normalización: minúsculas, se eliminan signos de puntuación y se conservan tildes y ñ.
+- Cálculo: alineación de Levenshtein sobre palabras. WER = (sustituciones + eliminaciones + inserciones) / palabras de la
+  referencia.
+- Desempate: cuando dos alineaciones cuestan igual, el reparto entre sustituciones y eliminaciones más inserciones puede
+  variar. El WER total no cambia.
+- Prueba del script con tres casos calculados a mano: «hola a todos» frente a «hola todos esto» da WER 0,667 (2 errores
+  sobre 3 palabras); «el perro come» frente a «El perro, come.» da 0,000; «a b c d» frente a «a x c» da 0,500. El script no
+  se ha usado sobre datos de ClipperAI.
+
+Para completar esta parte, una persona debe transcribir 1 o 2 minutos del tramo 1406 s a 2006 s (o un sub-tramo) con sus
+tiempos. La hipótesis se toma de `resultado_*.json` y los SRT existentes.
+
+### 4. Intervalo sin transcripción (25:31 a 30:34)
+
+Tiempos de video: 1531 s a 1834 s. En el fragmento: 125 s a 428 s.
+
+Análisis objetivo (ffmpeg, sin escucha humana):
+
+- Volumen medio del intervalo: −18,3 dB. El fragmento completo tiene −21,2 dB. El intervalo no es silencio.
+- Silencio de más de 1 s (umbral −35 dB): tres bloques de 1,5 s, 22,3 s y 2,6 s. Suman 26,4 s de 183 s (14 %).
+  El bloque de 22,3 s va de 68 s a 90 s del intervalo (video 1599 s a 1621 s).
+- Quedan unos 157 s con sonido. Eso no indica si es voz, música, efectos del juego o ruido.
+
+Archivo para escuchar: `data\mediciones\transcripcion\intervalo_25m31_30m34.wav` (mono, 16 kHz, 5,6 MB).
+Es una copia extraída del original, que no se modificó.
+
+**Resultado de la escucha humana: PENDIENTE.** Hace falta que alguien escuche el archivo y anote si hay voz inteligible.
+Mientras tanto, no se afirma ni que sea música ni que el VAD haya descartado habla.
+
+Una prueba posible, si se decide: transcribir este mismo intervalo con `vad_filter` desactivado, solo como diagnóstico y sin
+tocar el adaptador global. No se hizo en esta ronda.
+
+### 5. Recomendación en este momento
+
+No hay base suficiente para elegir un predeterminado definitivo. Con los datos actuales:
+
+- `small` es más estable en la salida (153 palabras en tres ejecuciones) y tiene mejor puntuación y menos repeticiones en
+  la muestra anterior.
+- El tiempo no separa claramente los modelos.
+- `small` usa unos 250 MB más de pico.
+- Faltan la segunda muestra y el WER, que son los criterios que definió el usuario.
+
+Recomendación provisional: mantener `base` como predeterminado hasta completar los puntos 2, 3 y 4.
+
+### Implementado
+
+- Tres ejecuciones por modelo con la variante condicionada (6 ejecuciones en total). Resultados en
+  `data\mediciones\transcripcion\resultado_rep*_*_condicionado.json`.
+- Script de WER `calcular_wer.py`, con su prueba de tres casos.
+- Archivo WAV del intervalo para escucha.
+- Entrada D-087 en `docs/decisiones.md`.
+
+### Comprobado
+
+- Las seis ejecuciones terminaron con estado `completado`, sin errores, y con `original_sin_cambios: True`.
+- Las cifras de tiempo, memoria y palabras de las tablas salen de los JSON de cada ejecución.
+- Los tramos de silencio del intervalo salen de `silencedetect` sobre el WAV exportado.
+- El script de WER reproduce los tres casos de prueba.
+
+### Pendiente
+
+- Segunda muestra: el usuario debe indicar un video de unos 10 minutos distinto de Warzone.
+- Referencia humana de 1 o 2 minutos y WER de ambos modelos.
+- Escucha humana del intervalo 25:31 a 30:34.
+- Decisión sobre el predeterminado (D-087).
+
+### No verificado
+
+- Calidad de `small` frente a `base` fuera de esta muestra. Todavía no hay WER.
+- Si el intervalo sin texto tiene voz inteligible.
+- Si la diferencia de velocidad es real. La variación de RAM del host afecta a los tiempos.
+- Memoria de la hora completa.
+
+## Integración con Generación de contenido y paquete ZIP (2026-12-12)
+
+Decisiones: D-088 (contenido con transcripción) y D-089 (SRT por clip). El modelo predeterminado sigue en `base`.
+
+### Diagnóstico de la arquitectura existente
+
+- Tiempos: segmentos y palabras de `transcripciones` están en milisegundos absolutos del video, igual que
+  `inicio_ms` y `fin_ms` de los candidatos. No hace falta convertir zonas de tiempo.
+- Contenido (`contenido/`): `ContextoClip` solo contenía señales. El generador por plantillas no leía la transcripción.
+- Paquete (`paquetes/`): el índice tenía fija la frase «no hay subtítulos disponibles». La fuente `transcripcion` ya
+  estaba prevista en `ETIQUETA_FUENTE`, pero nada la producía.
+- Migraciones: no fueron necesarias. Ninguna tabla nueva.
+
+### Implementado
+
+- `transcripcion/srt.py`: `recortar_al_intervalo`. Asigna segmentos o palabras a un clip por punto medio y ajusta los
+  tiempos al intervalo.
+- `transcripcion/repository.py`: `completadas_de_video`, `palabras_en_intervalo`.
+- `transcripcion/service.py`: `de_intervalo` (cobertura completa, parcial o ninguna), `textos_del_intervalo`,
+  `subtitulos_del_intervalo` (solo con cobertura completa).
+- `contenido/generadores.py`: `TranscripcionClip`, campo opcional `transcripcion` en `ContextoClip`, rama de texto con
+  transcripción, versión 1.1.0. Sin transcripción, el resultado es el mismo de antes.
+- `contenido/service.py`: el contexto lee la transcripción del intervalo. La huella excluye el campo cuando no hay
+  transcripción.
+- `candidates/service.py`: `detalle_candidato` incluye `video_id`. Solo se amplió la lectura.
+- `paquetes/service.py`: `ClipIncluido.subtitulos`, cálculo al planificar, cifras en `resumen` y `entradas`.
+- `paquetes/empaquetado.py`: `subtitulos/clip_NN.srt` dentro del ZIP solo si hay texto. El índice y el texto de cada clip
+  indican si hay subtítulos.
+- Pruebas: `tests/test_integracion_transcripcion.py` (18 pruebas nuevas: recorte, generador, persistencia, historial y
+  SRT) y una prueba extremo a extremo en `tests/test_paquetes.py`. Helper `tests/ayudas_transcripcion.py`.
+
+### Comprobado
+
+- Pruebas de módulos afectados: 84 de 84 pasan (`test_integracion_transcripcion`, `test_contenido`,
+  `test_contenido_api`, `test_paquetes`, `test_transcripcion`, `test_transcripcion_srt_audio`).
+- Suite completa del backend: 668 pasan, 2 omitidas. Las dos advertencias de hilos en `test_videos_enlaces.py` ya
+  estaban documentadas (codificación de la consola con `PYTHONUTF8=1`).
+- Validación con video real: copia de la base de la medición de Warzone (transcripción completa del tramo 1406 s a
+  2006 s, 28 bloques de base condicionada). Script `data\mediciones\transcripcion\validacion_integracion\validar_integracion_real.py`,
+  resultado en `resultado_integracion_real.json`.
+  - Candidato 1408 s a 1500 s (dentro del tramo): recibe texto de la transcripción, `fuente = transcripcion`, título
+    «Fragmento 23:28–25:00 con audio transcrito» y SRT con tiempos relativos. El primer bloque empieza en `00:00:00,834`,
+    que corresponde a `23:28,834` del video menos el inicio del clip (`23:28,000`).
+  - Candidato 2100 s a 2180 s (fuera del tramo): sin transcripción, `fuente = senales`, sin SRT. Mismo comportamiento que
+    antes.
+
+### Riesgos y limitaciones
+
+- El texto de la transcripción pasa a la descripción tal cual. La validación muestra errores del modelo base («maline»,
+  «Uy gono», «rea la calado»). El aviso de reconocimiento automático es obligatorio, y la revisión manual antes de
+  publicar sigue siendo necesaria.
+- Pertenencia por punto medio: un elemento que cruza el límite de un clip se asigna a uno solo. Si el punto medio cae
+  fuera del clip, la palabra o frase no aparece en ese clip.
+- Solo se usa una transcripción por clip. Si un intervalo queda cubierto por dos transcripciones parciales, no se
+  combinan y el clip recibe solo una de ellas.
+- Los SRT se recalculan al descargar el paquete. Un paquete ya descargado no cambia.
+
+### Pendiente
+
+- Interfaz: la pantalla de revisión ya muestra el origen del texto y la vista previa del paquete muestra el número de
+  subtítulos. Falta un indicador por candidato que diga si tiene transcripción y si tiene subtítulos disponibles. Requiere
+  un campo nuevo en la API de contenido y verificación con `tsc` y ESLint.
+- Validación con un ZIP real: el paquete con MP4 y SRT de un video real requiere exportar clips reales. Solo se probó con
+  MP4 sintéticos generados por el escenario de pruebas.
+- Transcripción de un candidato real: el candidato de prueba se insertó a mano. No se ejecutó el análisis de scoring sobre
+  Warzone para generar candidatos reales con transcripción.
+- Combinar transcripciones parciales para cubrir un intervalo.
+
+### No verificado
+
+- Calidad del texto citado en contenido frente a una transcripción humana. No hay referencia (ver WER pendiente).
+- Comportamiento de la interfaz con transcripciones largas o con muchas palabras en el intervalo.
+- Reproducción de los SRT en un reproductor de video.
+
+### Estado del repositorio
+
+- Scoring, detectores, selección de candidatos y `CLIPPERAI_MODELO_WHISPER` (predeterminado `base`) no se modificaron.
+- No se descargaron modelos ni dependencias. No se crearon migraciones.
+- Sin commits.

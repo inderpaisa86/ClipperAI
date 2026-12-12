@@ -151,3 +151,22 @@ def formatear(bloques: list[Bloque]) -> str:
         lineas = textwrap.wrap(bloque.texto, width=LIMITE_LINEA) or [bloque.texto]
         partes.append(f"{indice}\n{marca(bloque.inicio_ms)} --> {marca(bloque.fin_ms)}\n" + "\n".join(lineas) + "\n")
     return "\n".join(partes)
+
+
+def recortar_al_intervalo(
+    elementos: Iterable[tuple[int, int, str]], inicio_ms: int, fin_ms: int
+) -> list[tuple[int, int, str]]:
+    """Elementos (inicio_ms, fin_ms, texto) del video que pertenecen a [inicio_ms, fin_ms), con tiempos relativos.
+
+    Pertenencia por punto medio: cada segmento o palabra cae en un solo intervalo, aunque cruce un límite. Los tiempos
+    se recortan a [0, fin_ms - inicio_ms] para que el SRT del clip empiece en cero.
+    """
+    salida: list[tuple[int, int, str]] = []
+    for inicio, fin, texto in elementos:
+        punto_medio = (inicio + fin) / 2
+        if not inicio_ms <= punto_medio < fin_ms:
+            continue
+        relativo_inicio = max(inicio, inicio_ms) - inicio_ms
+        relativo_fin = max(min(fin, fin_ms) - inicio_ms, relativo_inicio)
+        salida.append((relativo_inicio, relativo_fin, texto))
+    return salida

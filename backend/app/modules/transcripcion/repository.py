@@ -138,3 +138,22 @@ def archivos_de_video(conexion: sqlite3.Connection, video_id: int) -> list[str]:
         "SELECT srt_relativo FROM transcripciones WHERE video_id = ? AND srt_relativo IS NOT NULL", (video_id,)
     ).fetchall()
     return [fila["srt_relativo"] for fila in filas]
+
+
+def completadas_de_video(conexion: sqlite3.Connection, video_id: int) -> list[sqlite3.Row]:
+    """Transcripciones terminadas del video, de la más reciente a la más antigua."""
+    return conexion.execute(
+        f"SELECT {COLUMNAS} FROM transcripciones WHERE video_id = ? AND estado = 'completado' ORDER BY id DESC",
+        (video_id,),
+    ).fetchall()
+
+
+def palabras_en_intervalo(
+    conexion: sqlite3.Connection, transcripcion_id: int, inicio_ms: int, fin_ms: int
+) -> list[sqlite3.Row]:
+    """Palabras con tiempos del video que se solapan con [inicio_ms, fin_ms), en orden temporal."""
+    return conexion.execute(
+        "SELECT indice, inicio_ms, fin_ms, texto FROM palabras_transcripcion "
+        "WHERE transcripcion_id = ? AND fin_ms > ? AND inicio_ms < ? ORDER BY inicio_ms, indice",
+        (transcripcion_id, inicio_ms, fin_ms),
+    ).fetchall()

@@ -24,6 +24,7 @@ from app.modules.contenido import service as contenido
 from app.modules.exportacion import service as exportaciones
 from app.modules.paquetes import repository
 from app.modules.projects import service as proyectos
+from app.modules.transcripcion import service as transcripciones
 from app.modules.videos import service as videos
 from app.perfiles.modelo import canonico
 
@@ -84,10 +85,16 @@ class ClipIncluido:
     formatos: list[FormatoIncluido]
     contenido: dict[str, Any] | None
     contenido_desactualizado: bool
+    # SRT del clip con tiempos relativos. None si el intervalo no tiene transcripción completa (D-088).
+    subtitulos: str | None = None
 
     @property
     def nombre_texto(self) -> str | None:
         return f"contenido/{self.base}.txt" if self.contenido is not None else None
+
+    @property
+    def nombre_subtitulos(self) -> str | None:
+        return f"subtitulos/{self.base}.srt" if self.subtitulos is not None else None
 
 
 @dataclass
@@ -101,7 +108,8 @@ class Plan:
         """Número de archivos del ZIP, sin contar el índice."""
         mp4 = sum(len(clip.formatos) for clip in self.clips)
         textos = sum(1 for clip in self.clips if clip.contenido is not None)
-        return mp4 + textos
+        subtitulos = sum(1 for clip in self.clips if clip.subtitulos is not None)
+        return mp4 + textos + subtitulos
 
 
 def ruta_relativa(video_id: int, paquete_id: int) -> str:
@@ -215,6 +223,9 @@ def planificar(
                 formatos=nombrados,
                 contenido=vigente,
                 contenido_desactualizado=bool(desactualizado),
+                subtitulos=transcripciones.subtitulos_del_intervalo(
+                    conexion, video_id, int(detalle["inicio_ms"]), int(detalle["fin_ms"])
+                ),
             )
         )
     return plan
@@ -224,16 +235,17 @@ def resumen(plan: Plan) -> dict[str, Any]:
     """Cifras del paquete. No contiene rutas del equipo."""
     mp4 = sum(len(clip.formatos) for clip in plan.clips)
     textos = sum(1 for clip in plan.clips if clip.contenido is not None)
+    subtitulos = sum(1 for clip in plan.clips if clip.subtitulos is not None)
     formatos_presentes = {f.formato for clip in plan.clips for f in clip.formatos}
     return {
         "listo": len(plan.clips) > 0,
         "clips": len(plan.clips),
         "archivos_mp4": mp4,
         "archivos_texto": textos,
-        "archivos_total": mp4 + textos + 1,
+        "archivos_total": mp4 + textos + subtitulos + 1,
         "formatos": [ETIQUETA_FORMATO[f] for f in FORMATOS if f in formatos_presentes],
         "textos": textos,
-        "subtitulos": 0,
+        "subtitulos": subtitulos,
         "bytes_mp4": sum(f.bytes for clip in plan.clips for f in clip.formatos),
         "omitidos": [o.a_dict() for o in plan.omitidos if o.en_indice],
     }

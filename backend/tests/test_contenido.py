@@ -121,7 +121,7 @@ def test_formato_de_tiempo_con_y_sin_horas():
 def test_el_generador_activo_cumple_el_protocolo_y_se_puede_cambiar():
     generador = service.GENERADOR_ACTIVO
     assert generador.id == "plantillas_senales"
-    assert generador.version == "1.0.0"
+    assert generador.version == "1.1.0"
     assert callable(generador.generar)
 
 
@@ -159,7 +159,7 @@ def test_generar_guarda_una_version_con_fuente_perfil_y_generador(configuracion)
     assert creada["origen"] == "generado"
     assert creada["fuente"] == "senales"
     assert creada["generador_id"] == "plantillas_senales"
-    assert creada["generador_version"] == "1.0.0"
+    assert creada["generador_version"] == "1.1.0"
     assert creada["perfil_id"] == "gaming"
     assert creada["perfil_version"] == GAMING.version
     assert creada["idioma"] == "es"

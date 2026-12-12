@@ -555,6 +555,7 @@ def detalle_candidato(conexion: sqlite3.Connection, candidato_id: int) -> dict[s
         raise NoEncontrado("El candidato no existe.")
     generacion = repository.obtener_generacion(conexion, fila["generacion_id"])
     datos = candidato_a_dict(fila)
+    datos["video_id"] = fila["video_id"]
     datos["perfil_id"] = generacion["perfil_id"]
     datos["perfil_version"] = generacion["perfil_version"]
     return datos

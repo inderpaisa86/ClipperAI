@@ -16,7 +16,13 @@ from app.core.errores import Conflicto, SolicitudInvalida
 from app.db.conexion import transaccion_inmediata
 from app.modules.candidates import service as candidatos
 from app.modules.contenido import generadores, repository
-from app.modules.contenido.generadores import ContextoClip, GeneradorTexto, PlantillasSenales
+from app.modules.contenido.generadores import (
+    ContextoClip,
+    GeneradorTexto,
+    PlantillasSenales,
+    TranscripcionClip,
+)
+from app.modules.transcripcion import service as transcripciones
 from app.perfiles.modelo import canonico
 
 # Generador vigente. Cambiar de generador consiste en asignar otro objeto que cumpla `GeneradorTexto`.
@@ -38,7 +44,18 @@ class EdicionTexto:
     hashtags: list[str]
 
 
-def _contexto(datos: dict[str, Any]) -> ContextoClip:
+def _transcripcion_del_clip(conexion: sqlite3.Connection, datos: dict[str, Any]) -> TranscripcionClip | None:
+    """Texto de la transcripción que solapa el intervalo del candidato. Solo ese intervalo, nunca el video entero."""
+    referencia = transcripciones.de_intervalo(conexion, datos["video_id"], datos["inicio_ms"], datos["fin_ms"])
+    if referencia is None:
+        return None
+    textos = transcripciones.textos_del_intervalo(
+        conexion, referencia["transcripcion_id"], datos["inicio_ms"], datos["fin_ms"]
+    )
+    return TranscripcionClip(cobertura=referencia["cobertura"], textos=tuple(textos))
+
+
+def _contexto(conexion: sqlite3.Connection, datos: dict[str, Any]) -> ContextoClip:
     return ContextoClip(
         inicio_ms=datos["inicio_ms"],
         fin_ms=datos["fin_ms"],
@@ -47,12 +64,17 @@ def _contexto(datos: dict[str, Any]) -> ContextoClip:
         desglose=datos["desglose"] or {},
         familias=datos["familias"] or {},
         advertencias=tuple(datos["advertencias"] or ()),
+        transcripcion=_transcripcion_del_clip(conexion, datos),
     )
 
 
 def _digest(contexto: ContextoClip, perfil_version: str) -> str:
     """Huella de las entradas medidas. Si cambia, el texto guardado describe datos que ya no son los vigentes."""
     datos = asdict(contexto)
+    if datos["transcripcion"] is None:
+        # Sin transcripción, la huella es la de antes de D-088. Así no se marcan como desactualizadas las versiones
+        # que ya existían.
+        del datos["transcripcion"]
     datos["perfil_version"] = perfil_version
     return hashlib.sha256(canonico(datos).encode("utf-8")).hexdigest()
 
@@ -134,7 +156,9 @@ def historial(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]
     """Versiones de un candidato, la vigente y si esa versión sigue describiendo los datos actuales."""
     datos = candidatos.detalle_candidato(conexion, candidato_id)
     filas = repository.listar(conexion, candidato_id)
-    desactualizado = bool(filas) and filas[0]["entradas_digest"] != _digest(_contexto(datos), datos["perfil_version"])
+    desactualizado = bool(filas) and filas[0]["entradas_digest"] != _digest(
+        _contexto(conexion, datos), datos["perfil_version"]
+    )
     versiones = [_fila_a_dict(fila) for fila in filas]
     return {
         "candidato_id": candidato_id,
@@ -149,7 +173,7 @@ def generar(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
     """Genera una versión nueva con el generador activo. Sirve para la primera vez y para regenerar."""
     with transaccion_inmediata(conexion):
         datos = _candidato_aceptado(conexion, candidato_id)
-        contexto = _contexto(datos)
+        contexto = _contexto(conexion, datos)
         texto = GENERADOR_ACTIVO.generar(contexto)
         fila_id = _insertar(
             conexion,
@@ -210,7 +234,11 @@ def editar(conexion: sqlite3.Connection, candidato_id: int, edicion: EdicionText
         anterior = repository.listar(conexion, candidato_id)
         base = anterior[0] if anterior else None
         senales = tuple(json.loads(base["metadatos_json"])["senales"]) if base is not None else ()
-        digest = base["entradas_digest"] if base is not None else _digest(_contexto(datos), datos["perfil_version"])
+        digest = (
+            base["entradas_digest"]
+            if base is not None
+            else _digest(_contexto(conexion, datos), datos["perfil_version"])
+        )
         fila_id = _insertar(
             conexion,
             datos,

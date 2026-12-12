@@ -14,7 +14,7 @@ from app.core.configuracion import Configuracion
 from app.core.errores import Conflicto, NoDisponible, NoEncontrado, SolicitudInvalida
 from app.core.rutas import RaizDatos
 from app.jobs import service as trabajos
-from app.modules.transcripcion import repository
+from app.modules.transcripcion import repository, srt
 from app.modules.transcripcion.modelos import modelo_disponible
 from app.modules.videos import service as videos
 
@@ -184,3 +184,63 @@ def borrar_archivos(raiz: RaizDatos, relativos: list[str]) -> None:
             raiz.resolver(relativo).unlink(missing_ok=True)
         except OSError:
             log.warning("No se pudo borrar un SRT de un video eliminado: %s", relativo)
+
+
+COBERTURA_COMPLETA = "completa"
+COBERTURA_PARCIAL = "parcial"
+
+
+def de_intervalo(conexion: sqlite3.Connection, video_id: int, inicio_ms: int, fin_ms: int) -> dict[str, Any] | None:
+    """Transcripción terminada del video que se solapa con el intervalo.
+
+    Prefiere la más reciente que cubre el intervalo por completo. Si ninguna lo cubre, devuelve una parcial. Sin
+    solapes devuelve None. Nunca combina transcripciones: cada clip usa una sola fuente.
+    """
+    solapadas = [
+        fila
+        for fila in repository.completadas_de_video(conexion, video_id)
+        if fila["fin_ms"] > inicio_ms and fila["inicio_ms"] < fin_ms
+    ]
+    for fila in solapadas:
+        if fila["inicio_ms"] <= inicio_ms and fila["fin_ms"] >= fin_ms:
+            return {"transcripcion_id": fila["id"], "cobertura": COBERTURA_COMPLETA}
+    if solapadas:
+        return {"transcripcion_id": solapadas[0]["id"], "cobertura": COBERTURA_PARCIAL}
+    return None
+
+
+def textos_del_intervalo(
+    conexion: sqlite3.Connection, transcripcion_id: int, inicio_ms: int, fin_ms: int
+) -> list[str]:
+    """Texto de los segmentos que pertenecen al intervalo (regla del punto medio), en orden temporal."""
+    filas = repository.segmentos_en_intervalo(conexion, transcripcion_id, inicio_ms, fin_ms)
+    elementos = [(fila["inicio_ms"], fila["fin_ms"], fila["texto"]) for fila in filas]
+    return [texto for _, _, texto in srt.recortar_al_intervalo(elementos, inicio_ms, fin_ms)]
+
+
+def subtitulos_del_intervalo(
+    conexion: sqlite3.Connection, video_id: int, inicio_ms: int, fin_ms: int
+) -> str | None:
+    """SRT del clip con tiempos relativos al inicio del clip, o None si no hay subtítulos fiables.
+
+    Solo se generan con cobertura completa. Con cobertura parcial, el SRT quedaría incompleto y se omite.
+    """
+    referencia = de_intervalo(conexion, video_id, inicio_ms, fin_ms)
+    if referencia is None or referencia["cobertura"] != COBERTURA_COMPLETA:
+        return None
+    transcripcion_id = referencia["transcripcion_id"]
+    palabras = repository.palabras_en_intervalo(conexion, transcripcion_id, inicio_ms, fin_ms)
+    if palabras:
+        elementos = srt.recortar_al_intervalo(
+            [(fila["inicio_ms"], fila["fin_ms"], fila["texto"]) for fila in palabras], inicio_ms, fin_ms
+        )
+        bloques, _ = srt.construir_desde_palabras(elementos)
+    else:
+        filas = repository.segmentos_en_intervalo(conexion, transcripcion_id, inicio_ms, fin_ms)
+        elementos = srt.recortar_al_intervalo(
+            [(fila["inicio_ms"], fila["fin_ms"], fila["texto"]) for fila in filas], inicio_ms, fin_ms
+        )
+        bloques, _ = srt.construir(elementos)
+    if not bloques:
+        return None
+    return srt.formatear(bloques)

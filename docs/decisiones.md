@@ -1358,3 +1358,66 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Sin voz reconocible, la transcripción falla con un mensaje y no se crea un SRT vacío.
 - El texto de condicionar_texto_previo se mantiene en su valor del motor (True). La variante False se midió y no mejoró el resultado de forma clara en la muestra (ver informe).
 **Consecuencias.** El SRT no está integrado todavía con el generador de contenido ni con el paquete ZIP. Esa integración espera a la revisión de calidad.
+
+## D-086. Comparación de base y small en el mismo tramo: small como candidato, sin cambio de predeterminado
+**Fecha:** 2026-12-12. Medición pedida por el usuario sobre el tramo central de 10 minutos de Warzone.mp4.
+**Estado:** Propuesta, pendiente de aprobación del usuario. El modelo predeterminado no cambió. D-083 sigue vigente.
+**Decisión.**
+- Se propone adoptar small como modelo predeterminado en una fase posterior. Para eso debe cumplir tres condiciones: tiempo repetido en al menos tres ejecuciones por modelo, WER frente a una transcripción humana de 1 o 2 minutos, y una segunda muestra de otro tramo.
+- Mientras tanto, CLIPPERAI_MODELO_WHISPER sigue en base y no se modifica el código.
+- Motivo de calidad: en la variante condicionada, small produce frases más coherentes, con mejor puntuación y sin términos sin sentido como los de base en los bloques 24, 28 y 29. En la variante sin condicionar, base repite frases tres o cuatro veces y small solo repite una frase corta. La mejora no está cuantificada: es una muestra de un tramo y no hay referencia.
+- Motivo de recursos: small usa unos 756 MB de pico en el proceso Python frente a 503-509 MB de base (+49 %). Con 3,4 GB libres cabe en el equipo.
+- El tiempo no decide. Las dos mediciones de base dieron 42,5 s y 46,8 s para la misma configuración, y small dio 29,3 s. Hace falta repetir antes de afirmar cuál es más rápido.
+**Alternativas descartadas.**
+- Adoptar small ya como predeterminado. Se descarta por la restricción de no cambiar el modelo predeterminado en esta fase, y porque la mejora no está medida con referencia.
+- Mantener base sin más medición. Se descarta porque small es mejor en esta muestra, y el coste de memoria es asumible.
+- Usar tiny. No se descargó ni se evaluó; el informe anterior ya indicó que tiene menos capacidad que base.
+**Consecuencias.** Si se aprueba, el cambio es de configuración (CLIPPERAI_MODELO_WHISPER), y el modelo small debe estar descargado en data\models\whisper\small (ya lo está). La integración con el generador de contenido y con el ZIP sigue esperando la decisión de calidad. Ver el detalle en `docs/planificacion/informe_transcripcion_local.md`, sección «Comparación base frente a small».
+
+## D-087. Validación de Whisper: el modelo predeterminado no cambia hasta completar segunda muestra y WER
+**Fecha:** 2026-12-12. Validación pedida por el usuario tras D-086.
+**Estado:** Decisión provisional. base sigue como predeterminado. La elección final queda pendiente de la segunda muestra, del WER y de la aprobación del usuario.
+**Decisión.**
+- `CLIPPERAI_MODELO_WHISPER` sigue en `base`. No se cambió la configuración ni el backend de producción.
+- `small` sigue como candidato preferido por su salida estable (153 palabras en tres ejecuciones, frente a 122 a 178 de `base`) y por la calidad cualitativa de la muestra de 10 minutos.
+- El tiempo no separa claramente los modelos: `small` tuvo media de 33,8 s y `base` de 37,2 s, con mediana invertida. La variación de RAM libre del host afecta a los tiempos.
+- Coste de memoria: `small` usa unos 756 MB de pico del proceso, frente a 506 a 510 MB de `base`.
+- No se tomará la decisión final hasta tener una segunda muestra audiovisual de unos 10 minutos distinta de Warzone, y un WER sobre 1 o 2 minutos transcritos por una persona. La segunda muestra está bloqueada: en el equipo solo hay dos clips de 7,6 s.
+- El intervalo 25:31 a 30:34 tiene audio (volumen medio −18,3 dB) con 26,4 s de silencio. No se sabe si contiene voz; la escucha humana está pendiente. No se cambian parámetros globales por este caso.
+**Alternativas descartadas.**
+- Cambiar a `small` ya. Se descarta porque no hay WER ni segunda muestra, y el usuario pidió no cambiar sin aprobación expresa.
+- Desactivar `vad_filter` de forma global para recuperar el intervalo. Se descarta sin evidencia de que el VAD esté descartando voz.
+**Consecuencias.** La decisión final depende de tres entradas externas: un video de 10 minutos que aporte el usuario, una transcripción humana de referencia, y la escucha del intervalo. Ver `docs/planificacion/informe_transcripcion_local.md`, sección «Validación final de Whisper».
+
+## D-088. Contenido contextualizado con la transcripción del intervalo del candidato
+**Fecha:** 2026-12-12. Integración pedida por el usuario tras la validación de Whisper.
+**Estado:** Implementada. Sin migración: no se crean tablas. Pruebas en `backend/tests/test_integracion_transcripcion.py`.
+**Decisión.**
+- Un candidato usa una sola transcripción terminada del video. Se prefiere la más reciente que cubre su intervalo por completo. Si ninguna lo cubre, se usa una parcial y el aviso lo indica. Las transcripciones no se combinan.
+- Pertenencia por punto medio: un segmento o palabra entra en un clip si su punto medio cae en [inicio, fin). Un elemento que cruza un límite se asigna a un solo clip. Sus tiempos se recortan al intervalo.
+- Con al menos 4 palabras en el intervalo, el texto cita el extracto reconocido («…») y se marca como reconocimiento automático, que puede contener errores. La versión queda como `fuente = transcripcion`. El título solo indica «con audio transcrito». No afirma sucesos.
+- Con menos de 4 palabras, o sin texto en el intervalo, el generador usa señales y avisa del motivo. Sin transcripción alguna, el texto y los avisos son los de antes de D-088.
+- La versión del generador pasa a 1.1.0 porque cambió su comportamiento.
+- La huella de las entradas (`entradas_digest`) no incluye el campo de transcripción cuando no existe. Así las versiones anteriores no se marcan como desactualizadas. Si aparece una transcripción que solapa el candidato, la versión anterior sí queda marcada como desactualizada.
+- Edición manual e historial no cambian.
+**Alternativas descartadas.**
+- Asociar toda la transcripción del video a cada candidato. Se descarta porque el encargo lo prohíbe y produciría texto de otros momentos.
+- Título que describa la acción transcrita. Se descarta porque una frase aislada de la transcripción no respalda un título.
+- Combinar varias transcripciones para cubrir un intervalo. Se descarta por complejidad: no hay una tabla de tramos. Se marca como pendiente si hace falta.
+**Consecuencias.** El texto de la transcripción pasa a la descripción tal cual, con sus errores. Por eso el aviso es obligatorio y la revisión manual sigue siendo necesaria antes de publicar. El detalle de la validación con video real está en `docs/planificacion/informe_transcripcion_local.md`.
+
+## D-089. Subtítulos SRT por clip, generados al empaquetar y solo con cobertura completa
+**Fecha:** 2026-12-12. Integración pedida por el usuario tras D-088.
+**Estado:** Implementada. Pruebas unitarias y de paquete con SQLite real y ZIP.
+**Decisión.**
+- El SRT de cada clip se genera al planificar el paquete, a partir de las palabras del intervalo, con el generador existente de `srt.py`. No se guarda en disco ni en base de datos, así que no hay una copia que pueda quedar desincronizada.
+- Los tiempos del SRT son relativos al inicio del clip. Empiezan en cero.
+- Se generan solo con cobertura completa. Con cobertura parcial el SRT quedaría incompleto, y se omite.
+- Si el intervalo no tiene palabras, no se crea archivo. El paquete se genera igual y el índice indica que no hay subtítulos.
+- Ruta dentro del ZIP: `subtitulos/clip_NN.srt`, con la misma numeración que los MP4 y los textos (`clip_NN`). El encargo mostraba `candidato_001`, pero se mantiene la convención existente del paquete.
+- El índice dice cuántos clips llevan subtítulos. Si ninguno lleva, conserva el texto anterior.
+- El SRT se escribe en UTF-8 con LF, igual que el SRT de la transcripción.
+**Alternativas descartadas.**
+- Persistir el SRT por clip. Se descarta porque añade una tabla o archivos que duplican la transcripción y deben sincronizarse.
+- Crear un SRT vacío cuando no hay texto. Se descarta por el encargo.
+**Consecuencias.** Cada descarga del paquete recalcula los SRT desde la base. Si la transcripción cambia, el paquete nuevo refleja el cambio. Un paquete ya descargado no cambia.

@@ -21,7 +21,9 @@ from app.jobs.ejecutar import ejecutar
 from app.modules.candidates import revision, service
 from app.modules.contenido import service as contenido
 from app.modules.exportacion import service as exportaciones
+from app.modules.paquetes.service import NOMBRE_INDICE
 from app.modules.videos.ffprobe import leer_metadatos
+from tests import ayudas_transcripcion
 from tests.ayudas_scoring import video_con_senales
 from tests.conftest import requiere_ffmpeg
 
@@ -348,3 +350,32 @@ def test_paquete_en_curso_bloquea_la_eliminacion_del_video(cliente, escenario):
 def test_paquete_desconocido_responde_404(cliente):
     assert cliente.get(f"{API}/paquetes/999999").status_code == 404
     assert cliente.get(f"{API}/paquetes/999999/archivo").status_code == 404
+
+
+def test_clip_con_transcripcion_completa_incluye_su_srt_con_tiempos_del_clip(cliente, escenario):
+    conexion = conectar(escenario["configuracion"].ruta_base_datos)
+    try:
+        # Transcripción que cubre todo el video. Solo el clip A (60 s a 90 s) tiene palabras en su intervalo.
+        ayudas_transcripcion.insertar(
+            conexion,
+            escenario["video"],
+            0,
+            600_000,
+            palabras=((61_000, 61_500, "hola"), (61_600, 62_000, "¿qué?")),
+        )
+    finally:
+        conexion.close()
+
+    respuesta = cliente.post(f"{API}/videos/{escenario['video']}/paquetes", json={"candidato_ids": None})
+    assert respuesta.status_code == 202, respuesta.text
+    assert _ejecutar_pendientes(escenario["configuracion"]) == 1
+    zf = _descargar(cliente, respuesta.json()["id"])
+
+    nombres = zf.namelist()
+    assert "subtitulos/clip_01.srt" in nombres, "El clip A es el primero: empieza en 60 s."
+    assert "subtitulos/clip_02.srt" not in nombres, "El clip B no tiene palabras en su intervalo."
+    assert zf.read("subtitulos/clip_01.srt").decode("utf-8") == (
+        "1\n00:00:01,000 --> 00:00:02,000\nhola ¿qué?\n"
+    )
+    indice = zf.read(NOMBRE_INDICE).decode("utf-8")
+    assert "Subtítulos: 1 de 2 clips." in indice

@@ -70,6 +70,11 @@ def texto_de_clip(clip: ClipIncluido) -> str:
         f"Origen del texto: {ETIQUETA_ORIGEN.get(contenido.get('origen', ''), '—')}",
         f"Fuente de datos: {ETIQUETA_FUENTE.get(contenido.get('fuente', ''), '—')}",
         f"Estado: {ETIQUETA_ESTADO.get(contenido.get('estado', ''), '—')}",
+        (
+            f"Subtítulos: {clip.nombre_subtitulos}"
+            if clip.nombre_subtitulos
+            else "Subtítulos: no disponibles (sin transcripción completa del intervalo)"
+        ),
     ]
     if contenido.get("generador_id"):
         lineas.append(f"Generador: {contenido['generador_id']} {contenido.get('generador_version', '')}".rstrip())
@@ -78,6 +83,12 @@ def texto_de_clip(clip: ClipIncluido) -> str:
     for aviso in contenido.get("avisos") or []:
         lineas.append(f"Aviso: {aviso}")
     return "\r\n".join(lineas) + "\r\n"
+
+
+def _linea_subtitulos(con_subtitulos: int, clips: int) -> str:
+    if con_subtitulos == 0:
+        return "Subtítulos: no hay subtítulos disponibles en este paquete."
+    return f"Subtítulos: {con_subtitulos} de {clips} clips."
 
 
 def indice(plan: Plan, creado: str) -> str:
@@ -91,7 +102,7 @@ def indice(plan: Plan, creado: str) -> str:
         f"Clips incluidos: {datos['clips']}",
         f"Archivos MP4: {datos['archivos_mp4']}",
         f"Textos de publicación: {datos['textos']} de {datos['clips']} clips",
-        "Subtítulos: no hay subtítulos disponibles en este paquete.",
+        _linea_subtitulos(datos["subtitulos"], datos["clips"]),
         f"Formatos: {', '.join(datos['formatos'])}",
         "",
         "CLIPS",
@@ -105,6 +116,7 @@ def indice(plan: Plan, creado: str) -> str:
             "  Formatos: " + ", ".join(ETIQUETA_FORMATO[f.formato] for f in clip.formatos),
             "  Archivos: " + ", ".join(f.nombre_zip for f in clip.formatos),
             f"  Texto: {clip.nombre_texto}" if clip.nombre_texto else "  Texto: no disponible",
+            f"  Subtítulos: {clip.nombre_subtitulos}" if clip.nombre_subtitulos else "  Subtítulos: no disponibles",
             "",
         ]
     if datos["omitidos"]:
@@ -129,6 +141,7 @@ def escribir_zip(
     """Escribe el ZIP completo en `ruta_temporal`. Lanza ErrorPaquete o TrabajoCancelado si algo falla."""
     nombres = [f.nombre_zip for clip in plan.clips for f in clip.formatos]
     nombres += [clip.nombre_texto for clip in plan.clips if clip.nombre_texto is not None]
+    nombres += [clip.nombre_subtitulos for clip in plan.clips if clip.nombre_subtitulos is not None]
     nombres.append(NOMBRE_INDICE)
     if len(set(nombres)) != len(nombres):
         raise ErrorPaquete("El paquete tiene nombres de archivo duplicados.")
@@ -145,6 +158,11 @@ def escribir_zip(
             if clip.nombre_texto is not None:
                 cancelado()
                 _escribir_texto(zf, clip.nombre_texto, texto_de_clip(clip), fecha)
+                hechos += 1
+                avance(min(99, hechos * 100 // total))
+            if clip.nombre_subtitulos is not None and clip.subtitulos is not None:
+                cancelado()
+                _escribir_texto(zf, clip.nombre_subtitulos, clip.subtitulos, fecha)
                 hechos += 1
                 avance(min(99, hechos * 100 // total))
         cancelado()
