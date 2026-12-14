@@ -14,8 +14,9 @@ import {
   type TranscripcionVideo,
 } from "@/lib/api/procesamiento";
 import { listarGeneraciones } from "@/lib/api/revision";
+import { obtenerVideo } from "@/lib/api/videos";
 import { ErrorApi } from "@/lib/api/cliente";
-import type { Analisis, Generacion } from "@/lib/api/tipos";
+import type { Analisis, Generacion, Video } from "@/lib/api/tipos";
 import {
   estadoAnalisis,
   estadoCandidatos,
@@ -28,6 +29,8 @@ import {
 /** Intervalo de consulta del estado de los trabajos (D-010). */
 const INTERVALO_MS = 2000;
 const ESTADOS_FINALES = new Set(["completado", "fallido", "cancelado"]);
+/** Consultas fallidas seguidas que se toleran mientras se sigue un trabajo que continúa en el servidor. */
+const MAXIMO_FALLOS_SEGUIDOS = 3;
 
 type Props = {
   videoId: number;
@@ -44,6 +47,25 @@ function mensajeDe(error: unknown): string {
 
 function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => window.setTimeout(resolver, ms));
+}
+
+/** Repite una consulta de seguimiento. Un corte breve no debe dar por perdido un trabajo que sigue en el servidor. */
+async function consultarConReintento<T>(consulta: () => Promise<T>): Promise<T> {
+  for (let fallos = 1; ; fallos++) {
+    try {
+      return await consulta();
+    } catch (e) {
+      if (fallos >= MAXIMO_FALLOS_SEGUIDOS) throw e;
+      await esperar(INTERVALO_MS);
+    }
+  }
+}
+
+function formatearDuracion(segundos: number | null): string {
+  if (segundos === null) return "duración desconocida";
+  const horas = Math.floor(segundos / 3600);
+  const minutos = Math.floor((segundos % 3600) / 60);
+  return horas > 0 ? `${horas} h ${minutos} min` : `${minutos} min ${Math.floor(segundos % 60)} s`;
 }
 
 function claseInsignia(estado: EstadoPaso): string {
@@ -63,7 +85,17 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
   const [trabajando, setTrabajando] = useState<Paso | "todo" | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sinConexion, setSinConexion] = useState(false);
+  const [video, setVideo] = useState<Video | null>(null);
+  const [pasoActual, setPasoActual] = useState<Paso | null>(null);
+  const [pasoFallido, setPasoFallido] = useState<Paso | null>(null);
   const activo = useRef(true);
+  const pasoRef = useRef<Paso | null>(null);
+
+  function marcarPaso(paso: Paso) {
+    pasoRef.current = paso;
+    setPasoActual(paso);
+  }
 
   const recargar = useCallback(async () => {
     const [a, g, t] = await Promise.all([
@@ -81,6 +113,9 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
   useEffect(() => {
     activo.current = true;
     recargar().catch((e) => activo.current && setError(mensajeDe(e)));
+    obtenerVideo(videoId)
+      .then((v) => activo.current && setVideo(v))
+      .catch((e) => activo.current && setError(mensajeDe(e)));
     listarPerfiles()
       .then((lista) => {
         if (!activo.current) return;
@@ -91,7 +126,7 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
     return () => {
       activo.current = false;
     };
-  }, [recargar]);
+  }, [recargar, videoId]);
 
   const estados: Record<Paso, EstadoPaso> = {
     analisis: estadoAnalisis(analisis ?? []),
@@ -99,23 +134,26 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
     transcripcion: estadoTranscripcion(transcripciones ?? []),
   };
 
-  // Si algo ya estaba en curso al abrir la pantalla (por ejemplo, tras recargar), se sigue su avance.
+  // Si algo ya estaba en curso al abrir la pantalla (por ejemplo, tras volver a ella), se sigue su avance.
   const hayTrabajoEnCurso = estados.analisis === "en_curso" || estados.transcripcion === "en_curso";
   useEffect(() => {
     if (!hayTrabajoEnCurso || trabajando !== null) return;
     const temporizador = window.setInterval(() => {
-      recargar().catch(() => undefined);
+      recargar()
+        .then(() => activo.current && setSinConexion(false))
+        .catch(() => activo.current && setSinConexion(true));
     }, INTERVALO_MS);
     return () => window.clearInterval(temporizador);
   }, [hayTrabajoEnCurso, trabajando, recargar]);
 
   async function ejecutarAnalisis() {
+    marcarPaso("analisis");
     setMensaje("Analizando audio y video…");
     await iniciarAnalisis(videoId);
     for (;;) {
       await esperar(INTERVALO_MS);
       if (!activo.current) throw new Error("Se interrumpió el seguimiento. El análisis sigue en el servidor.");
-      const { a } = await recargar();
+      const { a } = await consultarConReintento(recargar);
       const estado = estadoAnalisis(a);
       if (estado === "completo") return;
       if (estado === "error") {
@@ -128,12 +166,13 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
 
   async function ejecutarCandidatos() {
     if (perfilId === "") throw new Error("No hay un perfil elegido.");
+    marcarPaso("candidatos");
     setMensaje("Generando candidatos…");
     const { trabajo_id: trabajoId } = await crearGeneracion(videoId, perfilId);
     for (;;) {
       await esperar(1000);
       if (!activo.current) throw new Error("Se interrumpió el seguimiento. La generación sigue en el servidor.");
-      const trabajo = await consultarTrabajo(trabajoId);
+      const trabajo = await consultarConReintento(() => consultarTrabajo(trabajoId));
       if (ESTADOS_FINALES.has(trabajo.estado)) {
         if (trabajo.estado !== "completado") {
           throw new Error(`La generación de candidatos terminó como ${trabajo.estado}: ${trabajo.error ?? "sin detalle"}`);
@@ -146,12 +185,13 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
   }
 
   async function ejecutarTranscripcion() {
-    setMensaje("Transcribiendo el audio. Puede tardar varios minutos…");
+    marcarPaso("transcripcion");
+    setMensaje("Transcribiendo el audio. En un video largo puede tardar bastante…");
     await solicitarTranscripcion(videoId);
     for (;;) {
       await esperar(INTERVALO_MS);
       if (!activo.current) throw new Error("Se interrumpió el seguimiento. La transcripción sigue en el servidor.");
-      const { t } = await recargar();
+      const { t } = await consultarConReintento(recargar);
       const estado = estadoTranscripcion(t);
       if (estado === "completo") return;
       if (estado === "error") {
@@ -163,6 +203,7 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
 
   async function correr(quien: Paso | "todo", pasos: Array<() => Promise<void>>) {
     setError(null);
+    setPasoFallido(null);
     setTrabajando(quien);
     try {
       for (const paso of pasos) await paso();
@@ -171,14 +212,24 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
       if (activo.current) {
         setError(mensajeDe(e));
         setMensaje(null);
+        setPasoFallido(pasoRef.current);
       }
       recargar().catch(() => undefined);
     } finally {
-      if (activo.current) setTrabajando(null);
+      pasoRef.current = null;
+      if (activo.current) {
+        setTrabajando(null);
+        setPasoActual(null);
+      }
     }
   }
 
-  const ocupado = trabajando !== null;
+  // También se bloquea si el trabajo sigue en el servidor y esta pantalla no lo lanzó (por ejemplo, tras volver a ella).
+  const ocupado = trabajando !== null || hayTrabajoEnCurso;
+  const estadoVisible = (paso: Paso): EstadoPaso =>
+    pasoActual === paso ? "en_curso" : pasoFallido === paso ? "error" : estados[paso];
+  const transcripcionEnCurso = (transcripciones ?? []).find((t) => t.estado === "procesando");
+  const progresoTranscripcion = transcripcionEnCurso !== undefined ? ` (${transcripcionEnCurso.progreso} %)` : "";
   const analisisListo = estados.analisis === "completo";
   const perfilElegido = perfiles.find((p) => p.id === perfilId);
 
@@ -189,22 +240,27 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
         Analiza el audio y el video, propone candidatos con el perfil elegido y, si lo desea, transcribe el audio
         para los subtítulos. Todo ocurre en este equipo.
       </p>
+      <p className="texto-secundario" aria-live="polite">
+        <strong>Video:</strong> {video !== null ? `${video.nombre} (${formatearDuracion(video.duracion_segundos)})` : "cargando…"}
+        {" · "}
+        <strong>Perfil:</strong> {perfilElegido !== undefined ? `${perfilElegido.nombre} ${perfilElegido.version}` : "cargando…"}
+      </p>
 
       <ol className="procesamiento-pasos">
         <li>
-          <span className={claseInsignia(estados.analisis)}>{ETIQUETA_ESTADO[estados.analisis]}</span>
+          <span className={claseInsignia(estadoVisible("analisis"))}>{ETIQUETA_ESTADO[estadoVisible("analisis")]}</span>
           <span>1. Analizar audio y video</span>
         </li>
         <li>
-          <span className={claseInsignia(estados.candidatos)}>{ETIQUETA_ESTADO[estados.candidatos]}</span>
+          <span className={claseInsignia(estadoVisible("candidatos"))}>{ETIQUETA_ESTADO[estadoVisible("candidatos")]}</span>
           <span>
             2. Proponer candidatos
             {generaciones !== null && generaciones.length > 0 ? ` (${generaciones.length} generación(es))` : ""}
           </span>
         </li>
         <li>
-          <span className={claseInsignia(estados.transcripcion)}>{ETIQUETA_ESTADO[estados.transcripcion]}</span>
-          <span>3. Transcribir (subtítulos y textos con contexto)</span>
+          <span className={claseInsignia(estadoVisible("transcripcion"))}>{ETIQUETA_ESTADO[estadoVisible("transcripcion")]}</span>
+          <span>3. Transcribir (subtítulos y textos con contexto){progresoTranscripcion}</span>
         </li>
       </ol>
 
@@ -225,6 +281,11 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
         </label>
       </div>
       {perfilElegido !== undefined && <p className="texto-secundario">{perfilElegido.descripcion}</p>}
+      {hayTrabajoEnCurso && trabajando === null && (
+        <p className="texto-secundario" role="status">
+          Hay un trabajo en curso en el servidor. Los botones se activan cuando termine.
+        </p>
+      )}
 
       <div className="procesamiento-acciones">
         <button
@@ -263,6 +324,14 @@ export function PanelProcesamiento({ videoId, alCrearGeneracion }: Props) {
       </div>
 
       {mensaje !== null && error === null && <p className="texto-secundario" role="status">{mensaje}</p>}
+      {mensaje === null && error === null && trabajando === null && estados.analisis === "completo" && estados.candidatos === "completo" && (
+        <p className="texto-secundario" role="status">Este video ya tiene candidatos. Puede revisarlos abajo.</p>
+      )}
+      {sinConexion && (
+        <p className="mensaje-error" role="alert">
+          No se puede consultar el servidor. El trabajo puede seguir en marcha; se reintenta cada 2 segundos.
+        </p>
+      )}
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
     </section>
   );

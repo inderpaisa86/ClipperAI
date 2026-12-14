@@ -259,6 +259,33 @@ def textos_del_intervalo(
     return [texto for _, _, texto in srt.recortar_al_intervalo(elementos, inicio_ms, fin_ms)]
 
 
+def textos_con_confianza(
+    conexion: sqlite3.Connection, transcripcion_id: int, inicio_ms: int, fin_ms: int
+) -> list[dict[str, Any]]:
+    """Segmentos del intervalo (misma regla del punto medio que `textos_del_intervalo`) con su confianza (D-094).
+
+    Cada elemento tiene `texto`, `avg_logprob`, `no_speech_prob` y `prob_palabras` (media de las palabras del
+    segmento). Los valores son None en las transcripciones guardadas antes de D-094.
+    """
+    filas = repository.segmentos_con_confianza(conexion, transcripcion_id, inicio_ms, fin_ms)
+    # El texto de cada elemento es su posición, para reutilizar `recortar_al_intervalo` y conservar una sola regla.
+    elegidos = srt.recortar_al_intervalo(
+        [(fila["inicio_ms"], fila["fin_ms"], str(posicion)) for posicion, fila in enumerate(filas)], inicio_ms, fin_ms
+    )
+    salida: list[dict[str, Any]] = []
+    for _, _, posicion in elegidos:
+        fila = filas[int(posicion)]
+        salida.append(
+            {
+                "texto": fila["texto"],
+                "avg_logprob": fila["avg_logprob"],
+                "no_speech_prob": fila["no_speech_prob"],
+                "prob_palabras": fila["prob_palabras"],
+            }
+        )
+    return salida
+
+
 def subtitulos_del_intervalo(
     conexion: sqlite3.Connection, video_id: int, inicio_ms: int, fin_ms: int
 ) -> str | None:

@@ -1,5 +1,7 @@
 """Inserta transcripciones completadas en la base de pruebas, sin ejecutar el motor de faster-whisper.
 
+Segmentos: (inicio_ms, fin_ms, texto) y, opcionalmente, (..., avg_logprob, no_speech_prob). Palabras: (inicio_ms,
+fin_ms, texto) y, opcionalmente, (..., probabilidad).
 Los tiempos son absolutos en milisegundos del video, igual que los que escribe la tarea de transcripción.
 """
 
@@ -13,8 +15,8 @@ def insertar(
     video_id: int,
     inicio_ms: int,
     fin_ms: int,
-    segmentos: tuple[tuple[int, int, str], ...] = (),
-    palabras: tuple[tuple[int, int, str], ...] = (),
+    segmentos: tuple[tuple, ...] = (),
+    palabras: tuple[tuple, ...] = (),
 ) -> int:
     cursor = conexion.execute(
         "INSERT INTO transcripciones (video_id, inicio_ms, fin_ms, modelo, idioma, estado, progreso, segmentos, "
@@ -23,10 +25,10 @@ def insertar(
     )
     transcripcion_id = int(cursor.lastrowid)
     repository.insertar_segmentos(
-        conexion, transcripcion_id, [(i, ini, fin, texto) for i, (ini, fin, texto) in enumerate(segmentos)]
+        conexion, transcripcion_id, [(i, *segmento) for i, segmento in enumerate(segmentos)]
     )
     repository.insertar_palabras(
-        conexion, transcripcion_id, [(i, ini, fin, texto) for i, (ini, fin, texto) in enumerate(palabras)]
+        conexion, transcripcion_id, [(i, *palabra) for i, palabra in enumerate(palabras)]
     )
     conexion.commit()
     return transcripcion_id

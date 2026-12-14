@@ -202,3 +202,40 @@ def test_eliminar_el_video_borra_su_srt(entorno):
 def test_transcripcion_desconocida_responde_404(entorno):
     assert entorno["cliente"].get(f"{API}/transcripciones/999999").status_code == 404
     assert entorno["cliente"].get(f"{API}/transcripciones/999999/srt").status_code == 404
+
+
+def test_la_tarea_guarda_la_confianza_de_segmentos_y_palabras(entorno):
+    from app.modules.transcripcion.adaptador import PalabraBruta
+
+    AdaptadorFalso.segmentos = [
+        SegmentoBruto(
+            0,
+            2000,
+            "Hola a todos.",
+            palabras=(PalabraBruta(0, 800, "Hola", 0.9), PalabraBruta(900, 1200, "a", 0.5), PalabraBruta(1300, 2000, "todos.", 0.7)),
+            avg_logprob=-0.45,
+            no_speech_prob=0.08,
+        ),
+        SegmentoBruto(2500, 4500, "Vamos allá."),
+    ]
+    transcripcion = _solicitar(entorno, {"inicio_ms": 10_000, "fin_ms": 20_000}).json()
+    _ejecutar_pendientes(entorno["configuracion"])
+
+    conexion = conectar(entorno["configuracion"].ruta_base_datos)
+    try:
+        segmentos = conexion.execute(
+            "SELECT texto, inicio_ms, avg_logprob, no_speech_prob FROM segmentos_transcripcion "
+            "WHERE transcripcion_id = ? ORDER BY indice",
+            (transcripcion["id"],),
+        ).fetchall()
+        palabras = conexion.execute(
+            "SELECT texto, probabilidad FROM palabras_transcripcion WHERE transcripcion_id = ? ORDER BY indice",
+            (transcripcion["id"],),
+        ).fetchall()
+    finally:
+        conexion.close()
+    assert [tuple(s) for s in segmentos] == [
+        ("Hola a todos.", 10_000, -0.45, 0.08),
+        ("Vamos allá.", 12_500, None, None),
+    ]
+    assert [tuple(p) for p in palabras] == [("Hola", 0.9), ("a", 0.5), ("todos.", 0.7)]

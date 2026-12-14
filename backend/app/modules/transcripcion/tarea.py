@@ -72,20 +72,21 @@ def transcribir(payload: dict[str, Any], ctx: "ContextoTrabajo") -> None:
         return min(fin_ms, inicio_ms + milisegundos)
 
     filas = [
-        (indice, a_video(s.inicio_ms), a_video(s.fin_ms), s.texto) for indice, s in enumerate(resultado.segmentos)
+        (indice, a_video(s.inicio_ms), a_video(s.fin_ms), s.texto, s.avg_logprob, s.no_speech_prob)
+        for indice, s in enumerate(resultado.segmentos)
     ]
     palabras = [
-        (indice, a_video(p.inicio_ms), a_video(p.fin_ms), p.texto)
+        (indice, a_video(p.inicio_ms), a_video(p.fin_ms), p.texto, p.probabilidad)
         for indice, p in enumerate(p for s in resultado.segmentos for p in s.palabras)
     ]
     if not filas:
         raise ErrorTranscripcion("No se detectó voz en el intervalo. No se generó archivo de subtítulos.")
     if palabras:
         # Con tiempos por palabra, el SRT sale de ellas: cada bloque tiene tiempos reales.
-        bloques, estadisticas = srt.construir_desde_palabras([(a, b, t) for _, a, b, t in palabras])
+        bloques, estadisticas = srt.construir_desde_palabras([(a, b, t) for _, a, b, t, _p in palabras])
         camino_srt = "palabras"
     else:
-        bloques, estadisticas = srt.construir([(a, b, t) for _, a, b, t in filas])
+        bloques, estadisticas = srt.construir([(a, b, t) for _, a, b, t, _l, _n in filas])
         camino_srt = "segmentos"
     if not bloques:
         raise ErrorTranscripcion("No se detectó texto utilizable en el intervalo. No se generó archivo de subtítulos.")
@@ -151,8 +152,8 @@ def transcribir(payload: dict[str, Any], ctx: "ContextoTrabajo") -> None:
 def _persistir(
     conexion,
     transcripcion_id: int,
-    filas: list[tuple[int, int, int, str]],
-    palabras: list[tuple[int, int, int, str]],
+    filas: list[tuple],
+    palabras: list[tuple],
     datos: dict[str, Any],
 ) -> None:
     repository.insertar_segmentos(conexion, transcripcion_id, filas)

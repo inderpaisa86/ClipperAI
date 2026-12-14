@@ -22,6 +22,7 @@ class PalabraBruta:
     inicio_ms: int
     fin_ms: int
     texto: str
+    probabilidad: float | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,9 @@ class SegmentoBruto:
     fin_ms: int
     texto: str
     palabras: tuple[PalabraBruta, ...] = field(default=())
+    # Confianza que devuelve el motor para la ventana de decodificación del segmento (D-094). None si no se conoce.
+    avg_logprob: float | None = None
+    no_speech_prob: float | None = None
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,13 @@ class ResultadoTranscripcion:
     idioma: str
     probabilidad_idioma: float
     segmentos: list[SegmentoBruto]
+
+
+def _probabilidad(valor: float | None) -> float | None:
+    """Limita una probabilidad al rango [0, 1] que exige la base. Un valor que no es un número se descarta."""
+    if valor is None or valor != valor:
+        return None
+    return min(1.0, max(0.0, float(valor)))
 
 
 class AdaptadorFasterWhisper:
@@ -84,6 +95,7 @@ class AdaptadorFasterWhisper:
                     inicio_ms=max(0, round(p.start * 1000)),
                     fin_ms=max(0, round(p.end * 1000)),
                     texto=p.word.strip(),
+                    probabilidad=_probabilidad(p.probability),
                 )
                 for p in (segmento.words or ())
                 if p.word.strip()
@@ -95,6 +107,8 @@ class AdaptadorFasterWhisper:
                         fin_ms=max(0, round(segmento.end * 1000)),
                         texto=texto,
                         palabras=palabras,
+                        avg_logprob=float(segmento.avg_logprob),
+                        no_speech_prob=_probabilidad(segmento.no_speech_prob),
                     )
                 )
             if duracion_s > 0:

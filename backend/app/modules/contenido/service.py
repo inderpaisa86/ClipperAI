@@ -17,6 +17,7 @@ from app.db.conexion import transaccion_inmediata
 from app.modules.candidates import service as candidatos
 from app.modules.contenido import generadores, repository
 from app.modules.contenido.generadores import (
+    ConfianzaSegmento,
     ContextoClip,
     GeneradorTexto,
     PlantillasSenales,
@@ -49,10 +50,16 @@ def _transcripcion_del_clip(conexion: sqlite3.Connection, datos: dict[str, Any])
     referencia = transcripciones.de_intervalo(conexion, datos["video_id"], datos["inicio_ms"], datos["fin_ms"])
     if referencia is None:
         return None
-    textos = transcripciones.textos_del_intervalo(
+    segmentos = transcripciones.textos_con_confianza(
         conexion, referencia["transcripcion_id"], datos["inicio_ms"], datos["fin_ms"]
     )
-    return TranscripcionClip(cobertura=referencia["cobertura"], textos=tuple(textos))
+    return TranscripcionClip(
+        cobertura=referencia["cobertura"],
+        textos=tuple(s["texto"] for s in segmentos),
+        confianza=tuple(
+            ConfianzaSegmento(s["avg_logprob"], s["no_speech_prob"], s["prob_palabras"]) for s in segmentos
+        ),
+    )
 
 
 def _contexto(conexion: sqlite3.Connection, datos: dict[str, Any]) -> ContextoClip:
@@ -75,6 +82,9 @@ def _digest(contexto: ContextoClip, perfil_version: str) -> str:
         # Sin transcripción, la huella es la de antes de D-088. Así no se marcan como desactualizadas las versiones
         # que ya existían.
         del datos["transcripcion"]
+    elif not contexto.transcripcion.tiene_confianza:
+        # Sin medidas de confianza, la huella es la de antes de D-094 (mismo motivo).
+        del datos["transcripcion"]["confianza"]
     datos["perfil_version"] = perfil_version
     return hashlib.sha256(canonico(datos).encode("utf-8")).hexdigest()
 

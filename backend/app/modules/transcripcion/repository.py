@@ -66,23 +66,24 @@ def fijar_estado(
         )
 
 
-def insertar_segmentos(
-    conexion: sqlite3.Connection, transcripcion_id: int, filas: list[tuple[int, int, int, str]]
-) -> None:
-    """`filas` son (indice, inicio_ms, fin_ms, texto)."""
+def insertar_segmentos(conexion: sqlite3.Connection, transcripcion_id: int, filas: list[tuple]) -> None:
+    """`filas` son (indice, inicio_ms, fin_ms, texto) y, opcionalmente, (…, avg_logprob, no_speech_prob).
+
+    Sin los dos últimos valores quedan en NULL: es lo que tienen las transcripciones anteriores a D-094.
+    """
     conexion.executemany(
-        "INSERT INTO segmentos_transcripcion (transcripcion_id, indice, inicio_ms, fin_ms, texto) VALUES (?, ?, ?, ?, ?)",
-        [(transcripcion_id, indice, inicio, fin, texto) for indice, inicio, fin, texto in filas],
+        "INSERT INTO segmentos_transcripcion (transcripcion_id, indice, inicio_ms, fin_ms, texto, avg_logprob, "
+        "no_speech_prob) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [(transcripcion_id, *fila, *(None,) * (6 - len(fila))) for fila in filas],
     )
 
 
-def insertar_palabras(
-    conexion: sqlite3.Connection, transcripcion_id: int, filas: list[tuple[int, int, int, str]]
-) -> None:
-    """`filas` son (indice, inicio_ms, fin_ms, texto), con tiempos absolutos en el video."""
+def insertar_palabras(conexion: sqlite3.Connection, transcripcion_id: int, filas: list[tuple]) -> None:
+    """`filas` son (indice, inicio_ms, fin_ms, texto) y, opcionalmente, (…, probabilidad). Tiempos absolutos."""
     conexion.executemany(
-        "INSERT INTO palabras_transcripcion (transcripcion_id, indice, inicio_ms, fin_ms, texto) VALUES (?, ?, ?, ?, ?)",
-        [(transcripcion_id, indice, inicio, fin, texto) for indice, inicio, fin, texto in filas],
+        "INSERT INTO palabras_transcripcion (transcripcion_id, indice, inicio_ms, fin_ms, texto, probabilidad) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        [(transcripcion_id, *fila, *(None,) * (5 - len(fila))) for fila in filas],
     )
 
 
@@ -122,6 +123,23 @@ def segmentos_en_intervalo(
     return conexion.execute(
         "SELECT indice, inicio_ms, fin_ms, texto FROM segmentos_transcripcion "
         "WHERE transcripcion_id = ? AND fin_ms > ? AND inicio_ms < ? ORDER BY inicio_ms, indice",
+        (transcripcion_id, inicio_ms, fin_ms),
+    ).fetchall()
+
+
+def segmentos_con_confianza(
+    conexion: sqlite3.Connection, transcripcion_id: int, inicio_ms: int, fin_ms: int
+) -> list[sqlite3.Row]:
+    """Como `segmentos_en_intervalo`, con la confianza del segmento y la probabilidad media de sus palabras (D-094).
+
+    `prob_palabras` es NULL si el segmento no tiene palabras con probabilidad guardada.
+    """
+    return conexion.execute(
+        "SELECT s.indice, s.inicio_ms, s.fin_ms, s.texto, s.avg_logprob, s.no_speech_prob, "
+        "(SELECT AVG(p.probabilidad) FROM palabras_transcripcion p WHERE p.transcripcion_id = s.transcripcion_id "
+        "AND p.inicio_ms >= s.inicio_ms AND p.fin_ms <= s.fin_ms) AS prob_palabras "
+        "FROM segmentos_transcripcion s WHERE s.transcripcion_id = ? AND s.fin_ms > ? AND s.inicio_ms < ? "
+        "ORDER BY s.inicio_ms, s.indice",
         (transcripcion_id, inicio_ms, fin_ms),
     ).fetchall()
 

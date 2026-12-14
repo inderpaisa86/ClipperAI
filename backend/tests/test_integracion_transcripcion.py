@@ -62,7 +62,8 @@ def test_con_transcripcion_el_texto_cita_lo_reconocido_y_se_marca_automatico():
     assert "«vamos a por el segundo no lo veo bien»" in texto.descripcion
     assert generadores.AVISO_TRANSCRIPCION_AUTOMATICA in texto.avisos
     assert generadores.AVISO_COBERTURA_PARCIAL not in texto.avisos
-    assert texto.titulo == "Fragmento 00:15–00:45 con audio transcrito"
+    assert texto.titulo == "Fragmento de 30 s (00:15–00:45)", "Sin medidas de confianza el título es neutro."
+    assert generadores.AVISO_SIN_CONFIANZA in texto.avisos
     assert "Señales detectadas" in texto.descripcion, "Las señales medidas se mantienen junto al texto."
 
 
