@@ -150,7 +150,7 @@ export function PanelInicio() {
             titulo="Analizar contenido"
             descripcion="Audio y video se analizan por separado."
             href={null}
-            aviso="Todavía no hay un control para iniciar el análisis desde la interfaz."
+            aviso="Se inicia desde la pantalla de revisión de cada video, con «Procesar video completo»."
             icono={IconoOnda}
           />
           <Paso

@@ -19,9 +19,9 @@ def _escribir(tmp_path: Path, nombre: str, datos: dict) -> Path:
     return ruta
 
 
-def test_los_dos_perfiles_del_bloque_se_cargan_y_validan():
+def test_los_perfiles_se_cargan_y_validan():
     perfiles = cargar_perfiles()
-    assert set(perfiles) == {"automatico", "gaming"}
+    assert set(perfiles) == {"automatico", "gaming", "gaming_exp1"}
     assert perfiles["gaming"].familias_activas() == ["audio", "movimiento", "escena"]
     assert perfiles["automatico"].familias_activas() == ["audio", "escena"]
 

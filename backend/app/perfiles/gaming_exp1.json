@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "gaming_exp1",
+  "version": "0.2.0",
+  "nombre": "Gaming (experimental 1)",
+  "descripcion": "Variante experimental de gaming para probar con videos reales. Es idéntica a gaming salvo tres valores: propone hasta 20 candidatos en lugar de 10, acepta ventanas desde 30 puntos en lugar de 40 y exige una sola familia de señales en lugar de dos. Motivo: en la evaluación humana de Warzone (30 fragmentos, una persona), el límite de 10 y el umbral de 40 dejaron fuera clips que la persona consideró interesantes. Sin validación estadística: la línea base sigue siendo gaming.",
+  "duracion_clip": { "minima_s": 15, "objetivo_s": 30, "maxima_s": 45 },
+  "contexto": { "antes_s": 8, "despues_s": 5 },
+  "maximo_candidatos": 20,
+  "separacion_minima_s": 30,
+  "umbral_minimo": 30,
+  "pesos": {
+    "contraste_audio": 0.28,
+    "salto_audio": 0.12,
+    "movimiento_relativo": 0.18,
+    "episodios_escena": 0.07,
+    "cambio_brillo": 0.05,
+    "contraste_tras_silencio": 0.05,
+    "densidad_habla": 0.12,
+    "palabras_clave": 0.13
+  },
+  "puertas": {
+    "contraste_audio_minimo_db": 6,
+    "movimiento_relativo_minimo": 1.5,
+    "nivel_audio_minimo_dbfs": -45,
+    "fraccion_silencio_maxima": null
+  },
+  "diversidad": { "minimo_familias": 1 },
+  "episodios": { "max_separacion_s": 4, "max_duracion_s": 10 },
+  "niveles": { "alta": 70, "media": 50 },
+  "palabras_clave": ["increíble", "no puede ser", "vamos", "clutch", "eliminado", "qué locura"]
+}

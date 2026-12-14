@@ -1435,3 +1435,35 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Endpoint aparte. Habría añadido una petición por revisión y duplicaría la carga de la lista.
 - Calcular el estado en el frontend a partir de las palabras. Duplicaría la regla del backend y la mantendría en dos sitios.
 **Consecuencias.** La lista hace más trabajo en el servidor, proporcional a las palabras del video. Con videos de varias horas hay que medir ese coste antes de dar el flujo por bueno.
+
+## D-091. Panel "Procesar video" en la pantalla de revisión y cuatro rutas nuevas en el proxy
+**Fecha:** 2026-12-14. Primer incremento del enfoque MVP iterativo pedido por el usuario.
+**Estado:** Implementada. Verificada con una prueba real por el proxy del frontend (ver Consecuencias). La pantalla no se vio en un navegador: solo se comprobó que se genera sin error y que contiene los controles.
+**Problema.** La interfaz no tenía ningún control para iniciar el análisis ni para generar candidatos. Todo el flujo anterior a la revisión se ejecutaba por API o por scripts. La pantalla de Inicio lo decía ("Todavía no hay un control para iniciar el análisis").
+**Decisión.**
+- Un panel `PanelProcesamiento` encima de la revisión de cada video. Muestra tres pasos (análisis de audio y video, candidatos, transcripción) con su estado, un selector de perfil, una casilla para transcribir y cuatro acciones: "Procesar video completo", "Solo analizar", "Generar candidatos" y "Solo transcribir". Consulta el estado cada 2 segundos (D-010) y, si ya había un trabajo en curso al abrir la pantalla, sigue su avance.
+- `VistaRevision` une el panel y la revisión. Al crearse una generación nueva, la revisión se vuelve a montar y recarga sus candidatos.
+- No hay endpoint ni orquestador nuevo en el backend. El panel encadena las llamadas que ya existían.
+- Rutas añadidas a la lista blanca del proxy: `GET perfiles`, `POST videos/{id}/generaciones`, `GET videos/{id}/transcripciones` y `POST videos/{id}/transcripciones`. Las de análisis, trabajos y generaciones ya estaban.
+- La lógica de estado de los pasos está en `lib/procesamiento/estado.ts` y no depende de React.
+**Alternativas descartadas.**
+- Un endpoint de backend que orqueste todo el proceso. Habría duplicado la cola de trabajos y esperaba a tener evidencia de qué pasos conviene encadenar.
+- Una página aparte. Los usuarios ya llegan a la revisión desde la lista de videos, y el panel ocupa poco.
+**Consecuencias.**
+- Mientras la pantalla está abierta, el panel sigue el trabajo. Si se cierra, el trabajo continúa en el servidor y al volver se retoma el seguimiento del análisis y la transcripción. La generación de candidatos dura unos 2 s, así que no se retoma.
+- Si se pide una generación con un perfil que ya tiene una, se crea otra nueva (no reemplaza).
+- Prueba real por el proxy con `Warzone.mp4` (57 min) y datos nuevos en `data/experimentos/e2e_ui/`: análisis 154 s, candidatos 2 s por perfil, transcripción 302 s, 7 exportaciones (5 originales y 2 verticales) en unos 220 s, paquete ZIP en 6 s (92,3 MB, 15 entradas, integridad correcta). Total del recorrido: unos 11,5 minutos. `gaming` repite 10 propuestos y 225 rechazos.
+- Pendiente: probar el panel en un navegador real.
+
+## D-092. Perfil experimental `gaming_exp1` junto a la línea base `gaming`
+**Fecha:** 2026-12-14.
+**Estado:** Implementada. Sin validación estadística. `gaming` y `automatico` no cambian.
+**Evidencia.** Evaluación humana de 30 fragmentos de Warzone (una persona, y 12 con una segunda). Ver `docs/planificacion/informe_evaluacion_humana_scoring_warzone.md`. En esa muestra, el límite de 10 candidatos dejó fuera 2 clips que la persona consideró interesantes y que superaban el umbral, y el umbral de 40 y la regla de diversidad dejaron fuera otros 2.
+**Decisión.** Nuevo perfil `backend/app/perfiles/gaming_exp1.json`, idéntico a `gaming` salvo tres valores: `maximo_candidatos` 20 (antes 10), `umbral_minimo` 30 (antes 40) y `diversidad.minimo_familias` 1 (antes 2). Se elige en el selector del panel de procesamiento y se compara con `gaming` en la revisión, que ya filtra por perfil.
+**Resultado sobre la muestra etiquetada (`scripts/experimento_perfiles.py`, solo lectura, el motor actual sobre una variante en memoria, y el mismo resultado desde el archivo).**
+- `gaming`: 10 propuestos; 5 Interesantes, 1 Ambiguo, 3 No interesantes y 1 No evaluable.
+- `gaming_exp1`: 20 propuestos; 19 caen en fragmentos etiquetados: 11 Interesantes, 2 Ambiguos, 5 No interesantes y 1 No evaluable. Hay 1 propuesto sin etiqueta. Cubre 11 de los 13 fragmentos Interesantes de la muestra (`gaming`: 5).
+- Los 10 mejores por puntuación son los mismos que en `gaming`. Las ganancias están en los puestos 11 a 20, de modo que la puntuación no ordena la calidad dentro de ese rango.
+- Control de escala: quitar el movimiento con el umbral en 40 sube toda la puntuación y afloja el umbral sin decirlo. Con el umbral en 30 en ambos, quitar el movimiento aporta 1 Interesante más y 1 No interesante menos. Por eso `gaming_exp1` conserva el movimiento.
+**Limitaciones.** La muestra se compuso a propósito con ventanas rechazadas, así que la cobertura medida es optimista y no es un recall. Los candidatos sin etiqueta no se pueden juzgar. Solo hay un video.
+**Consecuencias.** Se actualizaron las dos pruebas que listan los perfiles. El Inicio contará las generaciones de ambos perfiles. Cuando haya más videos etiquetados, `gaming_exp1` se promueve, se ajusta o se descarta.

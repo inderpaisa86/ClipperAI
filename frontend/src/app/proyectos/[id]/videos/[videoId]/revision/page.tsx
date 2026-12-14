@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { Cabecera } from "@/components/Cabecera";
-import { PanelRevision } from "@/components/revision/PanelRevision";
+import { VistaRevision } from "@/components/procesamiento/VistaRevision";
 
 type Props = {
   params: Promise<{ id: string; videoId: string }>;
@@ -19,7 +19,7 @@ export default async function PaginaRevision({ params }: Props) {
     <>
       <Cabecera />
       <main className="contenedor">
-        <PanelRevision proyectoId={Number(id)} videoId={Number(videoId)} />
+        <VistaRevision proyectoId={Number(id)} videoId={Number(videoId)} />
       </main>
     </>
   );

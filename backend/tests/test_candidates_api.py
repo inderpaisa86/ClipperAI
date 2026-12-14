@@ -9,7 +9,7 @@ def test_los_perfiles_se_listan_con_su_hash_y_sus_familias(cliente):
     respuesta = cliente.get("/api/v1/perfiles")
     assert respuesta.status_code == 200
     perfiles = {p["id"]: p for p in respuesta.json()}
-    assert set(perfiles) == {"automatico", "gaming"}
+    assert set(perfiles) == {"automatico", "gaming", "gaming_exp1"}
     assert len(perfiles["gaming"]["config_hash"]) == 64
     assert perfiles["gaming"]["familias_activas"] == ["audio", "movimiento", "escena"]
 

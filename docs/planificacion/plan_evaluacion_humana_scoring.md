@@ -5,8 +5,9 @@ Fecha: 2026-12-12. Fase de preparación y diseño. No se modificó código de pr
 ## Estado actual (2026-12-12)
 
 - **Preparación técnica: cerrada.** No se reconstruye la muestra ni se rehacen los paquetes.
+- **Formulario HTML (2026-12-14, autorizado por el responsable):** cada paquete incluye `formulario_evaluacion_E1.html` o `formulario_evaluacion_E2.html`, alternativa a la plantilla CSV para quien no pueda abrir CSV. Mismas columnas, mismos valores permitidos y mismas categorías; descarga un CSV que `validar_evaluacion.py` acepta. Solo contiene los ids de su plantilla. Generado por `scripts/generar_formularios.py`. Se agregó una sección corta a las dos instrucciones; videos, plantillas y hashes de videos no cambiaron.
 - **Paquetes: listos para entrega** (`paquetes/evaluador_1/` con 30 videos y `paquetes/evaluador_2/` con 12). Revisión final en la sección 5.10, con dos observaciones menores de redacción de las instrucciones pendientes de decisión.
-- **Evaluación humana: pendiente de ejecución** por las personas evaluadoras. **No ha comenzado:** no existen respuestas humanas.
+- **Evaluación humana: respuestas recibidas el 2026-12-14** (E1 JuanJo, 30 fragmentos; E2 Diego, 12 fragmentos). Validación formal, concordancia y cruce con el scoring en `informe_evaluacion_humana_scoring_warzone.md`. Las secciones siguientes describen el diseño previo a las respuestas y no se reescribieron; donde difieran del informe, manda el informe.
 - **Limitaciones residuales (duración como pista indirecta y reconocimiento del contenido por quien conozca la auditoría): documentadas y aceptadas** como limitaciones metodológicas (sección 9).
 - **Análisis estadístico y evaluación del scoring: pendientes** de recibir y validar las respuestas.
 

@@ -4,7 +4,7 @@ Aplicación local para analizar videos y proponer clips listos para edición y p
 
 Todo el procesamiento ocurre en tu equipo. Ningún video se sube a servicios externos.
 
-**Estado:** Fase 1 en curso. Hay backend, frontend y gestión inicial de videos (registro, metadatos, previsualización y eliminación de registros). El análisis todavía no está implementado.
+**Estado:** MVP en uso y mejora. El flujo completo funciona desde la interfaz: importar un video, procesarlo (an?lisis de audio y video, candidatos con el perfil elegido y transcripci?n), revisar y aceptar candidatos, exportar clips originales y verticales 9:16, generar t?tulos, descripciones y subt?tulos, y descargar un paquete ZIP. En una prueba real con un video de 57 minutos el recorrido tard? unos 11,5 minutos en este equipo. Los t?tulos y descripciones a?n son plantillas basadas en se?ales y en la transcripci?n, y la selecci?n de candidatos se sigue calibrando con videos reales (ver `docs/planificacion/`).
 
 **Datos de desarrollo:** los proyectos y videos registrados en `data/clipperai.db` son de pruebas. No se deben borrar ni recrear la base sin decidirlo antes.
 
