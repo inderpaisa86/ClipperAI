@@ -1,4 +1,4 @@
-import type { Analisis, Generacion, Proyecto, Video } from "@/lib/api/tipos";
+import type { Analisis, Exportacion, Generacion, Proyecto, Video } from "@/lib/api/tipos";
 
 /**
  * Estado de un proyecto para el inicio:
@@ -17,6 +17,16 @@ export type ResumenVideo = {
   candidatos: number | null;
   /** Generación más reciente que tiene candidatos propuestos, para enlazar la revisión. */
   generacionRevisable: number | null;
+  /** Decisiones de revisión de la última generación de cada perfil. null si no se pudo leer. */
+  revision: RevisionVideo | null;
+  /** Exportaciones completadas del video (una por candidato y formato). null si no se pudo leer. */
+  exportaciones: number | null;
+};
+
+export type RevisionVideo = {
+  aceptados: number;
+  descartados: number;
+  pendientes: number;
 };
 
 export type ResumenProyecto = {
@@ -59,6 +69,22 @@ export function candidatosDeVideo(generaciones: readonly Generacion[]): number {
   return ultimasPorPerfil(generaciones).reduce((suma, g) => suma + g.candidatos_propuestos, 0);
 }
 
+/** Decisiones de revisión de un video, contando solo la última generación de cada perfil. */
+export function revisionDeVideo(generaciones: readonly Generacion[]): RevisionVideo {
+  return ultimasPorPerfil(generaciones).reduce<RevisionVideo>(
+    (suma, g) => ({
+      aceptados: suma.aceptados + g.revision.aceptado,
+      descartados: suma.descartados + g.revision.descartado,
+      pendientes: suma.pendientes + g.revision.pendiente,
+    }),
+    { aceptados: 0, descartados: 0, pendientes: 0 },
+  );
+}
+
+export function exportacionesCompletadas(exportaciones: readonly Exportacion[]): number {
+  return exportaciones.filter((e) => e.estado === "completado").length;
+}
+
 /** Generación de la que se puede abrir la revisión: la más reciente con candidatos propuestos. */
 export function generacionRevisable(generaciones: readonly Generacion[]): number | null {
   const conCandidatos = [...generaciones]
@@ -80,14 +106,26 @@ export type Metricas = {
   videosAnalizados: number;
   /** null si ningún dato de candidatos se pudo leer. */
   candidatos: number | null;
+  /** Candidatos aceptados y por revisar. null si ningún dato de revisión se pudo leer. */
+  aceptados: number | null;
+  pendientes: number | null;
+  /** Exportaciones completadas. null si ningún dato de exportación se pudo leer. */
+  exportaciones: number | null;
   /** true si alguna consulta falló y las cifras pueden estar por debajo del total real. */
   incompletas: boolean;
 };
+
+function sumar(total: number | null, valor: number): number {
+  return (total ?? 0) + valor;
+}
 
 export function calcularMetricas(resumen: ResumenInicio): Metricas {
   let videos = 0;
   let videosAnalizados = 0;
   let candidatos: number | null = null;
+  let aceptados: number | null = null;
+  let pendientes: number | null = null;
+  let exportaciones: number | null = null;
   let candidatosIncompletos = false;
 
   for (const proyecto of resumen.proyectos) {
@@ -101,7 +139,16 @@ export function calcularMetricas(resumen: ResumenInicio): Metricas {
       if (video.candidatos === null) {
         candidatosIncompletos = true;
       } else {
-        candidatos = (candidatos ?? 0) + video.candidatos;
+        candidatos = sumar(candidatos, video.candidatos);
+      }
+      if (video.revision !== null) {
+        aceptados = sumar(aceptados, video.revision.aceptados);
+        pendientes = sumar(pendientes, video.revision.pendientes);
+      }
+      if (video.exportaciones === null) {
+        candidatosIncompletos = true;
+      } else {
+        exportaciones = sumar(exportaciones, video.exportaciones);
       }
     }
   }
@@ -111,6 +158,9 @@ export function calcularMetricas(resumen: ResumenInicio): Metricas {
     videos,
     videosAnalizados,
     candidatos,
+    aceptados,
+    pendientes,
+    exportaciones,
     incompletas: resumen.consultasFallidas > 0 || candidatosIncompletos,
   };
 }

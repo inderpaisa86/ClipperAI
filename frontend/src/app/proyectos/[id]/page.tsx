@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { Cabecera } from "@/components/Cabecera";
 import { PanelVideos } from "@/components/videos/PanelVideos";
 
 type Props = {
@@ -15,11 +14,8 @@ export default async function PaginaProyecto({ params }: Props) {
   }
 
   return (
-    <>
-      <Cabecera />
-      <main className="contenedor">
-        <PanelVideos proyectoId={proyectoId} />
-      </main>
-    </>
+    <main className="contenedor">
+      <PanelVideos proyectoId={proyectoId} />
+    </main>
   );
 }

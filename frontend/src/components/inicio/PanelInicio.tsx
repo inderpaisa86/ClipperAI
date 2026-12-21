@@ -8,6 +8,7 @@ import {
   IconoClip,
   IconoContinuar,
   IconoEstrella,
+  IconoExportacion,
   IconoImportar,
   IconoOnda,
   IconoProyectos,
@@ -84,32 +85,6 @@ export function PanelInicio() {
 
       {resumen !== null && ultimo !== null && <ContinuarTrabajo item={ultimo} />}
 
-      <section aria-labelledby="titulo-recientes" className="bloque">
-        <h2 id="titulo-recientes" className="titulo-seccion">Proyectos recientes</h2>
-        {resumen === null && error === null && <p className="texto-secundario">Cargando…</p>}
-        {resumen !== null && resumen.proyectos.length === 0 && (
-          <section className="vacio" aria-live="polite">
-            <h3>Todavía no hay proyectos</h3>
-            <p className="texto-secundario">
-              Cree un proyecto, importe su primer video y ClipperAI le mostrará aquí el avance.
-            </p>
-            <Link className="boton" href="/proyectos">Crear el primer proyecto</Link>
-          </section>
-        )}
-        {resumen !== null && recientes.length > 0 && (
-          <ul className="lista-actividad">
-            {recientes.slice(0, 5).map((item) => (
-              <FilaActividad key={item.proyecto.id} item={item} />
-            ))}
-          </ul>
-        )}
-        {resumen !== null && recientes.length > 5 && (
-          <p className="texto-secundario">
-            <Link href="/proyectos">Ver todos los proyectos</Link>
-          </p>
-        )}
-      </section>
-
       <section aria-labelledby="titulo-actividad-cifras" className="bloque">
         <h2 id="titulo-actividad-cifras" className="titulo-seccion">Resumen</h2>
         <div className="metricas">
@@ -125,7 +100,22 @@ export function PanelInicio() {
             valor={valor(metricas, (m) => (m.candidatos === null ? "No disponible" : String(m.candidatos)))}
             nota="Última generación de cada perfil de cada video"
           />
-          <Metrica titulo="Clips exportados" icono={IconoClip} valor="—" nota="La exportación todavía no tiene resumen" />
+          <Metrica
+            titulo="Clips aceptados"
+            icono={IconoClip}
+            valor={valor(metricas, (m) => (m.aceptados === null ? "No disponible" : String(m.aceptados)))}
+            nota={
+              metricas !== null && metricas.pendientes !== null
+                ? `${metricas.pendientes} candidatos por revisar`
+                : undefined
+            }
+          />
+          <Metrica
+            titulo="Exportaciones completadas"
+            icono={IconoExportacion}
+            valor={valor(metricas, (m) => (m.exportaciones === null ? "No disponible" : String(m.exportaciones)))}
+            nota="Cuenta una por candidato y formato"
+          />
         </div>
         {metricas !== null && metricas.incompletas && (
           <p className="texto-secundario" role="status">
@@ -134,50 +124,76 @@ export function PanelInicio() {
         )}
       </section>
 
-      <section aria-labelledby="titulo-flujo" className="bloque">
-        <h2 id="titulo-flujo" className="titulo-seccion">Flujo de trabajo</h2>
-        <ol className="pasos">
-          <Paso
-            numero={1}
-            titulo="Importar video"
-            descripcion="Agregue un video a un proyecto, por ruta o con el selector del sistema."
-            href="/proyectos"
-            textoEnlace="Ir a proyectos"
-            icono={IconoImportar}
-          />
-          <Paso
-            numero={2}
-            titulo="Analizar contenido"
-            descripcion="Audio y video se analizan por separado."
-            href={null}
-            aviso="Se inicia desde la pantalla de revisión de cada video, con «Procesar video completo»."
-            icono={IconoOnda}
-          />
-          <Paso
-            numero={3}
-            titulo="Revisar candidatos"
-            descripcion="Acepte o descarte cada momento propuesto."
-            href={primeraRevision(resumen)}
-            textoEnlace="Abrir revisión"
-            aviso="Disponible cuando un video tenga candidatos propuestos."
-            icono={IconoEstrella}
-          />
-          <Paso
-            numero={4}
-            titulo="Exportar clips"
-            descripcion="Genere los archivos MP4 de los clips aceptados."
-            href={primeraExportacion(resumen)}
-            textoEnlace="Abrir exportación"
-            aviso="Disponible cuando un video tenga candidatos aceptados."
-            icono={IconoClip}
-          />
-        </ol>
-      </section>
+      <div className="dashboard-cuerpo">
+        <div className="dashboard-principal">          <section aria-labelledby="titulo-recientes" className="bloque">
+            <h2 id="titulo-recientes" className="titulo-seccion">Proyectos recientes</h2>
+            {resumen === null && error === null && <p className="texto-secundario">Cargando…</p>}
+            {resumen !== null && resumen.proyectos.length === 0 && (
+              <section className="vacio" aria-live="polite">
+                <h3>Todavía no hay proyectos</h3>
+                <p className="texto-secundario">
+                  Cree un proyecto, importe su primer video y ClipperAI le mostrará aquí el avance.
+                </p>
+                <Link className="boton" href="/proyectos">Crear el primer proyecto</Link>
+              </section>
+            )}
+            {resumen !== null && recientes.length > 0 && (
+              <ul className="lista-actividad">
+                {recientes.slice(0, 5).map((item) => (
+                  <FilaActividad key={item.proyecto.id} item={item} />
+                ))}
+              </ul>
+            )}
+            {resumen !== null && recientes.length > 5 && (
+              <p className="texto-secundario">
+                <Link href="/proyectos">Ver todos los proyectos</Link>
+              </p>
+            )}
+          </section>
+        </div>
 
-      <section className="bloque">
-        <EstadoBackend />
-      </section>
-    </>
+        <aside className="dashboard-lateral" aria-label="Flujo de trabajo y estado del sistema">          <section aria-labelledby="titulo-flujo" className="bloque">
+            <h2 id="titulo-flujo" className="titulo-seccion">Flujo de trabajo</h2>
+            <ol className="pasos">
+              <Paso
+                numero={1}
+                titulo="Importar video"
+                descripcion="Agregue un video a un proyecto, por ruta o con el selector del sistema."
+                href="/proyectos"
+                textoEnlace="Ir a proyectos"
+                icono={IconoImportar}
+              />
+              <Paso
+                numero={2}
+                titulo="Analizar contenido"
+                descripcion="Audio y video se analizan por separado."
+                href={null}
+                aviso="Se inicia desde la pantalla de revisión de cada video, con «Procesar video completo»."
+                icono={IconoOnda}
+              />
+              <Paso
+                numero={3}
+                titulo="Revisar candidatos"
+                descripcion="Acepte o descarte cada momento propuesto."
+                href={primeraRevision(resumen)}
+                textoEnlace="Abrir revisión"
+                aviso="Disponible cuando un video tenga candidatos propuestos."
+                icono={IconoEstrella}
+              />
+              <Paso
+                numero={4}
+                titulo="Exportar clips"
+                descripcion="Genere los archivos MP4 de los clips aceptados."
+                href={primeraExportacion(resumen)}
+                textoEnlace="Abrir exportación"
+                aviso="Disponible cuando un video tenga candidatos aceptados."
+                icono={IconoClip}
+              />
+            </ol>
+          </section>
+          <EstadoBackend />
+        </aside>
+      </div>    </>
   );
 }
 

@@ -68,17 +68,34 @@ export function IconoContinuar() {
   return <Svg tamano={18}><path d="M9 6l6 6-6 6" /></Svg>;
 }
 
+export function IconoMenu() {
+  return <Svg><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></Svg>;
+}
+
+export function IconoCerrar() {
+  return <Svg><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Svg>;
+}
+
+export function IconoChevron() {
+  return <Svg tamano={16}><path d="M6 9l6 6 6-6" /></Svg>;
+}
+
+/** Colapsar o expandir el sidebar: panel con la columna izquierda marcada. */
+export function IconoPanelLateral() {
+  return <Svg tamano={18}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></Svg>;
+}
+
 export function LogoClipperAI() {
   return (
     <svg className="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="degradado-logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#7c5cff" />
-          <stop offset="1" stopColor="#22d3ee" />
+          <stop offset="0" stopColor="#ff9a3c" />
+          <stop offset="1" stopColor="#f97316" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="8" fill="url(#degradado-logo)" />
-      <path d="M12 9.5v13l10-6.5z" fill="#0b0d12" />
+      <path d="M12 9.5v13l10-6.5z" fill="#1a0e04" />
     </svg>
   );
 }

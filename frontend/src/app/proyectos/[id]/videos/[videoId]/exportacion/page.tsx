@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { Cabecera } from "@/components/Cabecera";
 import { PanelExportacion } from "@/components/exportacion/PanelExportacion";
 
 type Props = {
@@ -16,11 +15,8 @@ export default async function PaginaExportacion({ params }: Props) {
   }
 
   return (
-    <>
-      <Cabecera />
-      <main className="contenedor">
-        <PanelExportacion proyectoId={Number(id)} videoId={Number(videoId)} />
-      </main>
-    </>
+    <main className="contenedor">
+      <PanelExportacion proyectoId={Number(id)} videoId={Number(videoId)} />
+    </main>
   );
 }

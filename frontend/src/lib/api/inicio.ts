@@ -1,4 +1,5 @@
 import { solicitarApi } from "./cliente";
+import { listarExportaciones } from "./exportacion";
 import { listarProyectos } from "./proyectos";
 import { listarGeneraciones } from "./revision";
 import type { Analisis } from "./tipos";
@@ -7,7 +8,9 @@ import {
   analisisCompleto,
   candidatosDeVideo,
   estadoDeProyecto,
+  exportacionesCompletadas,
   generacionRevisable,
+  revisionDeVideo,
   type ResumenInicio,
   type ResumenProyecto,
   type ResumenVideo,
@@ -38,18 +41,23 @@ export async function cargarResumenInicio(): Promise<ResumenInicio> {
 
       const videos: ResumenVideo[] = await Promise.all(
         lista.map(async (video): Promise<ResumenVideo> => {
-          const [analisis, generaciones] = await Promise.allSettled([
+          const [analisis, generaciones, exportaciones] = await Promise.allSettled([
             listarAnalisis(video.id),
             listarGeneraciones(video.id),
+            listarExportaciones(video.id),
           ]);
           if (analisis.status === "rejected") consultasFallidas += 1;
           if (generaciones.status === "rejected") consultasFallidas += 1;
+          if (exportaciones.status === "rejected") consultasFallidas += 1;
           return {
             video,
             analizado: analisis.status === "fulfilled" ? analisisCompleto(analisis.value) : null,
             candidatos: generaciones.status === "fulfilled" ? candidatosDeVideo(generaciones.value) : null,
             generacionRevisable:
               generaciones.status === "fulfilled" ? generacionRevisable(generaciones.value) : null,
+            revision: generaciones.status === "fulfilled" ? revisionDeVideo(generaciones.value) : null,
+            exportaciones:
+              exportaciones.status === "fulfilled" ? exportacionesCompletadas(exportaciones.value) : null,
           };
         }),
       );
