@@ -1545,3 +1545,21 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Cuatro rutas nuevas en la lista blanca del proxy (`ajuste`, `ajustes`, `ajustes/restaurar`, `sugerencias-recorte`). El proxy sigue sin admitir PUT ni PATCH.
 - `FlujoPublicacion` muestra ocho pasos calculados solo con datos del backend: importado, análisis, candidatos, revisados, editados (opcional), contenido, exportación y paquete. Cada clip aceptado muestra las etapas que alcanzó. El estado "paquete listo" avisa si hay exportaciones más recientes que el último ZIP.
 - Sin dependencias nuevas.
+
+## D-100. Mejoras de distribución y manejo del editor de clips
+**Fecha:** 2026-12-21.
+**Estado:** Implementada. `tsc`, ESLint y `next build` sin errores. Interacciones comprobadas con Chrome por DevTools sobre una copia aislada de Warzone2 (ver `validaciones/revision_visual_editor/mejoras/`).
+**Decisión.** Solo frontend, sin cambios de backend, esquema ni contratos. Flujo de ocho pasos como barra compacta con detalles plegables (`FlujoPublicacion compacto`). Dos columnas en pantallas anchas: reproductor y línea de tiempo a la izquierda, y a la derecha el panel con duración, acciones y ajuste de inicio y final. Asas de 18 px con zona de agarre ampliada hacia afuera y compensación del punto de agarre, de modo que ampliar la zona no cambia los tiempos. Zona protegida como franja azul sólida y límites originales con rayado. La vista previa no mueve el video mientras se editan los límites y se reinicia, tras 250 ms sin cambios, desde el inicio vigente y con el final vigente.
+
+## D-101. Preparación de publicaciones: textos por red, restaurar versiones, SRT y paquete ampliado
+**Fecha:** 2026-12-21.
+**Estado:** Implementada. Sin migración (todo cabe en `contenidos_clip`). Backend probado; el panel nuevo solo tiene `tsc`, ESLint y `next build` (webpack, en una copia): no se abrió en un navegador.
+**Decisión.**
+- Generador `plantillas_senales` 1.4.0. Descarta como texto los segmentos repetidos: un segmento idéntico a otro del mismo clip, o con menos de 60 % de palabras distintas. Si no queda texto fiable, el título es neutro y la preparación no se bloquea.
+- Cada versión generada guarda un texto propio por red en `metadatos_json.plataformas` con los mismos hechos del clip: TikTok directo, Shorts con título y descripción, Reels con una frase natural. Solo cambia la presentación; no se añade información. Etiquetas `#shorts` y `#reels` para su red. Se aplican los límites de D-098.
+- Restaurar una versión crea una versión nueva con su contenido (conserva origen, fuente y huella de entradas). No se borra ni modifica nada. Endpoint `POST /candidatos/{id}/contenido/versiones/{n}/restaurar`.
+- SRT por clip con los límites vigentes: `GET /candidatos/{id}/subtitulos` (estado y motivo) y `GET /candidatos/{id}/subtitulos/archivo` (descarga). Reutiliza `subtitulos_del_intervalo`; solo con cobertura completa.
+- Vista consolidada `GET /candidatos/{id}/preparacion`: estados derivados de los datos guardados (texto, plataformas, SRT, exportaciones con los límites vigentes y archivo en disco).
+- El ZIP añade `publicacion/clip_NN_<red>.txt`, `metadatos/clip_NN.json` (límites, perfil, huellas SHA-256, versión del texto, SRT) y `README.txt`. Los MP4 y sus huellas no cambian. `archivos_total` de la vista previa cuenta los archivos nuevos.
+- Cuatro rutas nuevas en la lista blanca del proxy (`restaurar`, `subtitulos`, `subtitulos/archivo`, `preparacion`).
+**Limitaciones.** El título de una frase reconocida con confianza alta puede seguir siendo un error de reconocimiento (los criterios de D-094 son provisionales); por eso el texto lleva aviso y es editable. Los subtítulos no se editan a mano. Sin transcripción, los textos son neutrales (duración, intervalo y señales medidas).

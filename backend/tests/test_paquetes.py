@@ -196,7 +196,7 @@ def test_vista_previa_incluye_solo_aceptados_con_exportacion_completa(cliente, e
     assert previa["clips"] == 2
     assert previa["archivos_mp4"] == 3
     assert previa["archivos_texto"] == 1
-    assert previa["archivos_total"] == 5
+    assert previa["archivos_total"] == 11  # 3 MP4, 1 texto, 3 de plataforma, 2 metadatos, índice y README
     assert previa["formatos"] == ["original", "vertical 9:16"]
     assert previa["subtitulos"] == 0
     motivos = [o["motivo"] for o in previa["omitidos"]]
@@ -208,7 +208,12 @@ def test_seleccion_limita_el_paquete_a_los_candidatos_pedidos(cliente, escenario
     fila = _crear_y_ejecutar(cliente, escenario, ids=[escenario["b"]["id"]])
     assert fila["estado"] == "completado", fila["error"]
     with _descargar(cliente, fila["id"]) as zf:
-        assert sorted(zf.namelist()) == ["clips/clip_01_original.mp4", "indice_general.txt"]
+        assert sorted(zf.namelist()) == [
+            "README.txt",
+            "clips/clip_01_original.mp4",
+            "indice_general.txt",
+            "metadatos/clip_01.json",
+        ]
         assert zf.read("clips/clip_01_original.mp4") == escenario["fuente"]
 
 
@@ -257,7 +262,13 @@ def test_zip_tiene_estructura_nombres_y_mp4_identicos_a_las_exportaciones(client
                 "clips/clip_01_vertical.mp4",
                 "clips/clip_02_original.mp4",
                 "contenido/clip_01.txt",
+                "publicacion/clip_01_instagram_reels.txt",
+                "publicacion/clip_01_tiktok.txt",
+                "publicacion/clip_01_youtube_shorts.txt",
+                "metadatos/clip_01.json",
+                "metadatos/clip_02.json",
                 "indice_general.txt",
+                "README.txt",
             ]
         )
         assert len(set(nombres)) == len(nombres), "No deben existir entradas duplicadas."

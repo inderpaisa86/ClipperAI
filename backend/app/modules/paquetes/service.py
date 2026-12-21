@@ -36,8 +36,11 @@ FORMATOS = ("original", "vertical_9_16")
 # Nombre de cada formato dentro del ZIP. El formato interno `vertical_9_16` se muestra como `vertical`.
 NOMBRE_FORMATO = {"original": "original", "vertical_9_16": "vertical"}
 ETIQUETA_FORMATO = {"original": "original", "vertical_9_16": "vertical 9:16"}
+ETIQUETA_PLATAFORMA = {"tiktok": "TikTok", "youtube_shorts": "YouTube Shorts", "instagram_reels": "Instagram Reels"}
 VERSION_EMPAQUETADOR = "1.0.0"
 NOMBRE_INDICE = "indice_general.txt"
+NOMBRE_LEEME = "README.txt"
+PLATAFORMAS_ZIP = contenido.PLATAFORMAS
 log = logging.getLogger("clipperai.paquetes")
 
 
@@ -88,6 +91,8 @@ class ClipIncluido:
     contenido_desactualizado: bool
     # SRT del clip con tiempos relativos. None si el intervalo no tiene transcripción completa (D-088).
     subtitulos: str | None = None
+    # Texto de cada plataforma de la versión vigente (D-101). None si el clip no tiene contenido.
+    plataformas: dict[str, dict[str, Any]] | None = None
 
     @property
     def nombre_texto(self) -> str | None:
@@ -96,6 +101,17 @@ class ClipIncluido:
     @property
     def nombre_subtitulos(self) -> str | None:
         return f"subtitulos/{self.base}.srt" if self.subtitulos is not None else None
+
+    @property
+    def nombres_plataformas(self) -> dict[str, str]:
+        """Archivo de texto de cada plataforma. Vacío si el clip no tiene texto ni textos por plataforma."""
+        if self.plataformas is None:
+            return {}
+        return {p: f"publicacion/{self.base}_{p}.txt" for p in PLATAFORMAS_ZIP if p in self.plataformas}
+
+    @property
+    def nombre_metadatos(self) -> str:
+        return f"metadatos/{self.base}.json"
 
 
 @dataclass
@@ -110,7 +126,8 @@ class Plan:
         mp4 = sum(len(clip.formatos) for clip in self.clips)
         textos = sum(1 for clip in self.clips if clip.contenido is not None)
         subtitulos = sum(1 for clip in self.clips if clip.subtitulos is not None)
-        return mp4 + textos + subtitulos
+        plataformas = sum(len(clip.nombres_plataformas) for clip in self.clips)
+        return mp4 + textos + subtitulos + plataformas + len(self.clips)
 
 
 def ruta_relativa(video_id: int, paquete_id: int) -> str:
@@ -154,7 +171,9 @@ def planificar(
             pendientes.setdefault(clave, "Exportación fallida. No se incluyó.")
 
     pedidos = sorted(exportados) if candidato_ids is None else candidato_ids
-    seleccionados: list[tuple[dict[str, Any], list[FormatoIncluido], dict[str, Any] | None, bool]] = []
+    seleccionados: list[
+        tuple[dict[str, Any], list[FormatoIncluido], dict[str, Any] | None, bool, dict[str, Any] | None]
+    ] = []
     for candidato_id in pedidos:
         if candidato_id not in exportados:
             plan.omitidos.append(Omitido("No exportado en este video.", candidato_id, None, None))
@@ -200,11 +219,14 @@ def planificar(
                 plan.omitidos.append(Omitido("Sin exportación completada.", candidato_id, detalle["inicio_ms"], None))
             continue
         historial = contenido.historial(conexion, candidato_id)
-        seleccionados.append((detalle, formatos, historial["vigente"], historial["desactualizado"]))
+        textos_plataforma = historial["plataformas"]["textos"] if historial["plataformas"] else None
+        seleccionados.append(
+            (detalle, formatos, historial["vigente"], historial["desactualizado"], textos_plataforma)
+        )
 
     seleccionados.sort(key=lambda s: (s[0]["inicio_ms"], s[0]["id"]))
     ancho = max(2, len(str(len(seleccionados))))
-    for numero, (detalle, formatos, vigente, desactualizado) in enumerate(seleccionados, start=1):
+    for numero, (detalle, formatos, vigente, desactualizado, plataformas) in enumerate(seleccionados, start=1):
         base = f"clip_{numero:0{ancho}d}"
         nombrados = [
             FormatoIncluido(
@@ -229,6 +251,7 @@ def planificar(
                 nivel=detalle["nivel"],
                 formatos=nombrados,
                 contenido=vigente,
+                plataformas=plataformas,
                 contenido_desactualizado=bool(desactualizado),
                 subtitulos=transcripciones.subtitulos_del_intervalo(
                     conexion, video_id, int(detalle["inicio_ms"]), int(detalle["fin_ms"])
@@ -238,18 +261,137 @@ def planificar(
     return plan
 
 
+def _estado_exportacion(
+    conexion: sqlite3.Connection, raiz: RaizDatos, filas: list[dict[str, Any]], formato: str, inicio_ms: int, fin_ms: int
+) -> dict[str, Any]:
+    """Estado real de la exportación de un formato con los límites vigentes. Solo cuenta si el MP4 está en disco."""
+    propias = [f for f in filas if f["formato"] == formato]
+    vigentes = [f for f in propias if (f["inicio_ms"], f["fin_ms"]) == (inicio_ms, fin_ms)]
+    for fila in vigentes:  # Del más reciente al más antiguo.
+        if not fila["archivo_disponible"]:
+            continue
+        ruta = raiz.resolver(exportaciones.ruta_de_exportacion(conexion, fila))
+        if ruta.is_file() and ruta.stat().st_size == fila["archivo_bytes"]:
+            return {"estado": "listo", "exportacion_id": fila["id"], "bytes": fila["archivo_bytes"], "detalle": None}
+    if any(f["estado"] in ("en_cola", "procesando") for f in vigentes):
+        return {"estado": "en_curso", "exportacion_id": None, "bytes": None, "detalle": "Exportación en curso."}
+    if vigentes and vigentes[0]["estado"] == "fallido":
+        return {"estado": "fallido", "exportacion_id": None, "bytes": None, "detalle": vigentes[0]["error"]}
+    if any(f["archivo_disponible"] for f in propias):
+        detalle = "Solo hay exportaciones de otros límites. Exporte de nuevo con los límites actuales."
+        return {"estado": "otros_limites", "exportacion_id": None, "bytes": None, "detalle": detalle}
+    return {"estado": "sin_exportar", "exportacion_id": None, "bytes": None, "detalle": None}
+
+
+def preparacion(conexion: sqlite3.Connection, raiz: RaizDatos, candidato_id: int) -> dict[str, Any]:
+    """Vista consolidada de un clip para publicar (D-101). Cada estado sale de datos guardados: nada se supone."""
+    detalle = candidatos.detalle_candidato(conexion, candidato_id)
+    limites = ajustes.limites_vigentes(conexion, candidato_id)
+    historial = contenido.historial(conexion, candidato_id)
+    subtitulos = contenido.estado_subtitulos(conexion, candidato_id)
+    filas = [
+        f
+        for f in exportaciones.listar_de_video(conexion, detalle["video_id"])
+        if f["candidato_id"] == candidato_id
+    ]
+    por_formato = {
+        formato: _estado_exportacion(conexion, raiz, filas, formato, limites["inicio_ms"], limites["fin_ms"])
+        for formato in FORMATOS
+    }
+    vigente = historial["vigente"]
+    textos = historial["plataformas"]["textos"] if historial["plataformas"] else None
+
+    def _recurso(id_: str, etiqueta: str, listo: bool, falta: str, opcional: bool = False) -> dict[str, Any]:
+        estado = "listo" if listo else ("opcional" if opcional else "falta")
+        return {"id": id_, "etiqueta": etiqueta, "estado": estado, "detalle": None if listo else falta}
+
+    recursos = [
+        _recurso("titulo", "Título", bool(vigente and vigente["titulo"]), "Genere o escriba el texto del clip."),
+        _recurso(
+            "descripcion", "Descripción", bool(vigente and vigente["descripcion"]), "El texto no tiene descripción."
+        ),
+        _recurso("hashtags", "Hashtags", bool(vigente and vigente["hashtags"]), "El texto no tiene etiquetas."),
+    ]
+    for plataforma in PLATAFORMAS_ZIP:
+        valor = textos[plataforma] if textos else None
+        recursos.append(
+            _recurso(
+                plataforma,
+                ETIQUETA_PLATAFORMA[plataforma],
+                bool(valor and valor["texto"]),
+                "Sin texto para esta plataforma.",
+            )
+        )
+    recursos.append(
+        _recurso(
+            "subtitulos",
+            "Subtítulos (SRT)",
+            subtitulos["disponible"],
+            subtitulos["motivo"] or "No hay subtítulos.",
+            opcional=True,
+        )
+    )
+    for formato in FORMATOS:
+        estado = por_formato[formato]
+        recursos.append(
+            {
+                "id": f"exportacion_{formato}",
+                "etiqueta": f"Video {ETIQUETA_FORMATO[formato]}",
+                "estado": "listo" if estado["estado"] == "listo" else "falta",
+                "detalle": None if estado["estado"] == "listo" else estado["detalle"] or "Sin exportar.",
+            }
+        )
+    faltantes = [r["etiqueta"] for r in recursos if r["estado"] == "falta"]
+    aceptado = detalle["estado_revision"] == "aceptado"
+    return {
+        "candidato_id": candidato_id,
+        "video_id": detalle["video_id"],
+        "estado_revision": detalle["estado_revision"],
+        "limites": limites,
+        "perfil_id": detalle["perfil_id"],
+        "nivel": detalle["nivel"],
+        "puntuacion": detalle["puntuacion"],
+        "contenido": (
+            {
+                "numero": vigente["numero"],
+                "origen": vigente["origen"],
+                "fuente": vigente["fuente"],
+                "avisos": vigente["avisos"],
+                "desactualizado": historial["desactualizado"],
+            }
+            if vigente is not None
+            else None
+        ),
+        "titulo": vigente["titulo"] if vigente else None,
+        "descripcion": vigente["descripcion"] if vigente else None,
+        "hashtags": vigente["hashtags"] if vigente else [],
+        "plataformas": textos,
+        "subtitulos": subtitulos,
+        "exportaciones": por_formato,
+        "recursos": recursos,
+        "faltantes": faltantes,
+        # Basta con que haya texto y un video exportado para crear el paquete; los SRT son opcionales.
+        "listo_para_paquete": aceptado
+        and vigente is not None
+        and any(e["estado"] == "listo" for e in por_formato.values()),
+    }
+
+
 def resumen(plan: Plan) -> dict[str, Any]:
     """Cifras del paquete. No contiene rutas del equipo."""
     mp4 = sum(len(clip.formatos) for clip in plan.clips)
     textos = sum(1 for clip in plan.clips if clip.contenido is not None)
     subtitulos = sum(1 for clip in plan.clips if clip.subtitulos is not None)
+    plataformas = sum(len(clip.nombres_plataformas) for clip in plan.clips)
     formatos_presentes = {f.formato for clip in plan.clips for f in clip.formatos}
     return {
         "listo": len(plan.clips) > 0,
         "clips": len(plan.clips),
         "archivos_mp4": mp4,
         "archivos_texto": textos,
-        "archivos_total": mp4 + textos + subtitulos + 1,
+        "archivos_plataformas": plataformas,
+        # MP4, textos, textos por plataforma, SRT, un archivo de metadatos por clip, el índice y el README.
+        "archivos_total": mp4 + textos + subtitulos + plataformas + len(plan.clips) + 2,
         "formatos": [ETIQUETA_FORMATO[f] for f in FORMATOS if f in formatos_presentes],
         "textos": textos,
         "subtitulos": subtitulos,

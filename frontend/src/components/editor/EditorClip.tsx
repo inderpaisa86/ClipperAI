@@ -76,7 +76,8 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const pistaRef = useRef<HTMLDivElement | null>(null);
-  const arrastrando = useRef<"inicio" | "fin" | null>(null);
+  const arrastrando = useRef<{ extremo: "inicio" | "fin"; desplazamientoPx: number } | null>(null);
+  const intervaloPrevio = useRef<Intervalo | null>(null);
 
   // --- Carga: video, candidato, ajuste y sugerencias -----------------------------------------
   const cargarSugerencias = useCallback(async () => {
@@ -176,27 +177,30 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
     setBorrador(siguiente);
     setOrigenBorrador(origen);
     setMensaje(null);
-    buscar(extremo === "inicio" ? siguiente.inicio_ms : siguiente.fin_ms);
+    // Durante la vista previa no se mueve el video: se reinicia sola, desde el inicio vigente, al dejar de editar.
+    if (!previsualizando) buscar(extremo === "inicio" ? siguiente.inicio_ms : siguiente.fin_ms);
   }
 
-  function instanteDeEvento(evento: { clientX: number }): number | null {
+  function instanteDeEvento(evento: { clientX: number }, desplazamientoPx = 0): number | null {
     const pista = pistaRef.current;
     if (pista === null || ventana === null) return null;
     const caja = pista.getBoundingClientRect();
     if (caja.width <= 0) return null;
-    return instanteDesdeFraccion((evento.clientX - caja.left) / caja.width, ventana);
+    return instanteDesdeFraccion((evento.clientX - desplazamientoPx - caja.left) / caja.width, ventana);
   }
 
   function alPulsarAsa(extremo: "inicio" | "fin", evento: PointerEvent<HTMLDivElement>) {
     evento.stopPropagation();
     evento.currentTarget.setPointerCapture(evento.pointerId);
-    arrastrando.current = extremo;
+    // La zona interactiva es más ancha que el asa. Se guarda dónde se agarró para que el asa no salte hacia el puntero.
+    const caja = evento.currentTarget.getBoundingClientRect();
+    arrastrando.current = { extremo, desplazamientoPx: evento.clientX - (caja.left + caja.width / 2) };
   }
 
   function alMoverAsa(evento: PointerEvent<HTMLDivElement>) {
     if (arrastrando.current === null) return;
-    const ms = instanteDeEvento(evento);
-    if (ms !== null) aplicar(arrastrando.current, ms);
+    const ms = instanteDeEvento(evento, arrastrando.current.desplazamientoPx);
+    if (ms !== null) aplicar(arrastrando.current.extremo, ms);
   }
 
   function alSoltarAsa(evento: PointerEvent<HTMLDivElement>) {
@@ -229,9 +233,27 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
     const reproductor = videoRef.current;
     if (reproductor === null || borrador === null) return;
     reproductor.currentTime = desdeMs / 1000;
+    intervaloPrevio.current = { ...borrador };
     setPrevisualizando(true);
     reproductor.play().catch(() => setPrevisualizando(false));
   }
+
+  // Si se cambian los límites durante la vista previa, se reinicia con la selección vigente (tras 250 ms sin cambios).
+  const inicioBorrador = borrador?.inicio_ms;
+  const finBorrador = borrador?.fin_ms;
+  useEffect(() => {
+    if (!previsualizando || inicioBorrador === undefined || finBorrador === undefined) return;
+    const previo = intervaloPrevio.current;
+    if (previo !== null && previo.inicio_ms === inicioBorrador && previo.fin_ms === finBorrador) return;
+    const espera = window.setTimeout(() => {
+      const reproductor = videoRef.current;
+      if (reproductor === null) return;
+      intervaloPrevio.current = { inicio_ms: inicioBorrador, fin_ms: finBorrador };
+      reproductor.currentTime = inicioBorrador / 1000;
+      reproductor.play().catch(() => setPrevisualizando(false));
+    }, 250);
+    return () => window.clearTimeout(espera);
+  }, [previsualizando, inicioBorrador, finBorrador]);
 
   useEffect(() => {
     if (!previsualizando || borrador === null) return;
@@ -375,7 +397,7 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
   return (
     <section className="tarjeta" aria-labelledby="titulo-editor">
       {cabecera}
-      <FlujoPublicacion videoId={videoId} refresco={refrescoFlujo} />
+      <FlujoPublicacion videoId={videoId} refresco={refrescoFlujo} compacto />
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
       {mensaje !== null && <p className="texto-secundario" role="status">{mensaje}</p>}
@@ -386,157 +408,167 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
         </p>
       )}
 
-      <div className="editor-rejilla">
-        <video
-          ref={videoRef}
-          className="editor-reproductor"
-          controls
-          preload="metadata"
-          src={urlStreamVideo(videoId)}
-          aria-label="Video completo. Use la línea de tiempo para ajustar el clip."
-          onLoadedMetadata={() => buscar(borrador.inicio_ms)}
-          onTimeUpdate={(e) => setCursorMs(Math.round(e.currentTarget.currentTime * 1000))}
-          onSeeked={(e) => setCursorMs(Math.round(e.currentTarget.currentTime * 1000))}
-          onPause={() => setPrevisualizando(false)}
-        />
+      <div className="editor-disposicion">
+        <div className="editor-principal">
+          <video
+            ref={videoRef}
+            className="editor-reproductor"
+            controls
+            preload="metadata"
+            src={urlStreamVideo(videoId)}
+            aria-label="Video completo. Use la línea de tiempo para ajustar el clip."
+            onLoadedMetadata={() => buscar(borrador.inicio_ms)}
+            onTimeUpdate={(e) => setCursorMs(Math.round(e.currentTarget.currentTime * 1000))}
+            onSeeked={(e) => setCursorMs(Math.round(e.currentTarget.currentTime * 1000))}
+            onPause={() => setPrevisualizando(false)}
+          />
 
-        <div>
-          <div ref={pistaRef} className="editor-pista" onPointerDown={alPulsarPista}>
-            <div
-              className="editor-pista-original"
-              style={{
-                left: `${porcentajeEnVentana(original.inicio_ms, ventana)}%`,
-                width: `${porcentajeEnVentana(original.fin_ms, ventana) - porcentajeEnVentana(original.inicio_ms, ventana)}%`,
-              }}
-            />
-            {zona !== null && (
+          <div>
+            <div ref={pistaRef} className="editor-pista" onPointerDown={alPulsarPista}>
               <div
-                className="editor-pista-nucleo"
+                className="editor-pista-original"
                 style={{
-                  left: `${porcentajeEnVentana(zona.inicio_ms, ventana)}%`,
-                  width: `${porcentajeEnVentana(zona.fin_ms, ventana) - porcentajeEnVentana(zona.inicio_ms, ventana)}%`,
+                  left: `${porcentajeEnVentana(original.inicio_ms, ventana)}%`,
+                  width: `${porcentajeEnVentana(original.fin_ms, ventana) - porcentajeEnVentana(original.inicio_ms, ventana)}%`,
                 }}
               />
-            )}
-            <div className="editor-pista-seleccion" style={{ left: `${posInicio}%`, width: `${posFin - posInicio}%` }} />
-            <div
-              className="editor-asa"
-              role="slider"
-              tabIndex={0}
-              aria-label="Inicio del clip"
-              aria-valuemin={ventana.inicio_ms}
-              aria-valuemax={borrador.fin_ms - 1000}
-              aria-valuenow={borrador.inicio_ms}
-              aria-valuetext={formatearPrecision(borrador.inicio_ms)}
-              style={{ left: `${posInicio}%` }}
-              onPointerDown={(e) => alPulsarAsa("inicio", e)}
-              onPointerMove={alMoverAsa}
-              onPointerUp={alSoltarAsa}
-              onPointerCancel={alSoltarAsa}
-              onKeyDown={(e) => alTeclearAsa("inicio", e)}
-            />
-            <div
-              className="editor-asa"
-              role="slider"
-              tabIndex={0}
-              aria-label="Final del clip"
-              aria-valuemin={borrador.inicio_ms + 1000}
-              aria-valuemax={ventana.fin_ms}
-              aria-valuenow={borrador.fin_ms}
-              aria-valuetext={formatearPrecision(borrador.fin_ms)}
-              style={{ left: `${posFin}%` }}
-              onPointerDown={(e) => alPulsarAsa("fin", e)}
-              onPointerMove={alMoverAsa}
-              onPointerUp={alSoltarAsa}
-              onPointerCancel={alSoltarAsa}
-              onKeyDown={(e) => alTeclearAsa("fin", e)}
-            />
-            <div className="editor-cabezal" style={{ left: `${porcentajeEnVentana(cursorMs, ventana)}%` }} />
-          </div>
-          <div className="editor-leyenda">
-            <span>{formatearPrecision(ventana.inicio_ms)}</span>
-            <span>Franja naranja: clip seleccionado</span>
-            <span>Franja azul: zona protegida (segundos clave del evento)</span>
-            <span>Rayado: límites originales</span>
-            <span>{formatearPrecision(ventana.fin_ms)}</span>
-          </div>
-        </div>
-      </div>
-
-      <p className="texto-secundario">
-        Posición del reproductor: {formatearPrecision(cursorMs)}. Arrastre las asas o enfóquelas y use las flechas
-        (±0,1 s; con Mayús ±1 s).
-      </p>
-
-      <div className="editor-controles">
-        {(["inicio", "fin"] as const).map((extremo) => {
-          const valor = extremo === "inicio" ? borrador.inicio_ms : borrador.fin_ms;
-          const etiqueta = extremo === "inicio" ? "Inicio" : "Final";
-          return (
-            <div key={extremo} className="editor-extremo">
-              <div className="texto-secundario">{etiqueta}</div>
-              <div className="editor-tiempo">{formatearPrecision(valor)}</div>
-              <div className="editor-pasos" role="group" aria-label={`Ajuste fino del ${etiqueta.toLowerCase()}`}>
-                {[-PASO_GRUESO_MS, -PASO_FINO_MS, PASO_FINO_MS, PASO_GRUESO_MS].map((delta) => (
-                  <button
-                    key={delta}
-                    className="boton secundario pequeno"
-                    type="button"
-                    onClick={() => aplicar(extremo, valor + delta)}
-                  >
-                    {delta > 0 ? "+" : "−"}
-                    {Math.abs(delta) === PASO_GRUESO_MS ? "1 s" : "0,1 s"}
-                  </button>
-                ))}
-              </div>
-              <button className="boton secundario pequeno" type="button" onClick={() => aplicar(extremo, cursorMs)}>
-                Marcar {extremo === "inicio" ? "inicio" : "final"} en la posición actual
-              </button>
+              <div className="editor-pista-seleccion" style={{ left: `${posInicio}%`, width: `${posFin - posInicio}%` }} />
+              {zona !== null && (
+                <div
+                  className="editor-pista-nucleo"
+                  style={{
+                    left: `${porcentajeEnVentana(zona.inicio_ms, ventana)}%`,
+                    width: `${porcentajeEnVentana(zona.fin_ms, ventana) - porcentajeEnVentana(zona.inicio_ms, ventana)}%`,
+                  }}
+                />
+              )}
+              <div className="editor-cabezal" style={{ left: `${porcentajeEnVentana(cursorMs, ventana)}%` }} />
+              <div
+                className="editor-asa editor-asa-inicio"
+                role="slider"
+                tabIndex={0}
+                aria-label="Inicio del clip"
+                aria-valuemin={ventana.inicio_ms}
+                aria-valuemax={borrador.fin_ms - 1000}
+                aria-valuenow={borrador.inicio_ms}
+                aria-valuetext={formatearPrecision(borrador.inicio_ms)}
+                style={{ left: `${posInicio}%` }}
+                onPointerDown={(e) => alPulsarAsa("inicio", e)}
+                onPointerMove={alMoverAsa}
+                onPointerUp={alSoltarAsa}
+                onPointerCancel={alSoltarAsa}
+                onKeyDown={(e) => alTeclearAsa("inicio", e)}
+              />
+              <div
+                className="editor-asa editor-asa-fin"
+                role="slider"
+                tabIndex={0}
+                aria-label="Final del clip"
+                aria-valuemin={borrador.inicio_ms + 1000}
+                aria-valuemax={ventana.fin_ms}
+                aria-valuenow={borrador.fin_ms}
+                aria-valuetext={formatearPrecision(borrador.fin_ms)}
+                style={{ left: `${posFin}%` }}
+                onPointerDown={(e) => alPulsarAsa("fin", e)}
+                onPointerMove={alMoverAsa}
+                onPointerUp={alSoltarAsa}
+                onPointerCancel={alSoltarAsa}
+                onKeyDown={(e) => alTeclearAsa("fin", e)}
+              />
             </div>
-          );
-        })}
-        <div className="editor-extremo">
-          <div className="texto-secundario">Duración del clip</div>
-          <div className="editor-tiempo">{formatearDuracion(duracionBorrador)}</div>
+            <div className="editor-leyenda">
+              <span>{formatearPrecision(ventana.inicio_ms)}</span>
+              <span className="editor-leyenda-item"><i className="editor-muestra seleccion" aria-hidden="true" />Clip seleccionado</span>
+              <span className="editor-leyenda-item"><i className="editor-muestra zona" aria-hidden="true" />Zona protegida (segundos clave del evento)</span>
+              <span className="editor-leyenda-item"><i className="editor-muestra original" aria-hidden="true" />Límites originales</span>
+              <span>{formatearPrecision(ventana.fin_ms)}</span>
+            </div>
+          </div>
+
           <p className="texto-secundario">
-            Original: {formatearPrecision(original.inicio_ms)} a {formatearPrecision(original.fin_ms)} (
-            {formatearDuracion(ajuste.original.duracion_ms)})
+            Posición del reproductor: {formatearPrecision(cursorMs)}. Arrastre las asas o enfóquelas y use las flechas
+            (±0,1 s; con Mayús ±1 s).
           </p>
-          {sinGuardar && <span className="insignia aviso">Cambios sin guardar</span>}
-          {!sinGuardar && ajuste.editado && <span className="insignia ok">Ajuste guardado (versión {ajuste.numero})</span>}
-          {!sinGuardar && !ajuste.editado && <span className="insignia neutral">Límites originales</span>}
+        </div>
+
+        <div className="editor-panel">
+          <div className="editor-extremo editor-resumen">
+            <div className="texto-secundario">Duración del clip</div>
+            <div className="editor-tiempo editor-duracion">{formatearDuracion(duracionBorrador)}</div>
+            <p className="texto-secundario">
+              Original: {formatearPrecision(original.inicio_ms)} a {formatearPrecision(original.fin_ms)} (
+              {formatearDuracion(ajuste.original.duracion_ms)})
+            </p>
+            {sinGuardar && <span className="insignia aviso">Cambios sin guardar</span>}
+            {!sinGuardar && ajuste.editado && <span className="insignia ok">Ajuste guardado (versión {ajuste.numero})</span>}
+            {!sinGuardar && !ajuste.editado && <span className="insignia neutral">Límites originales</span>}
+          </div>
+
+          <div className="editor-acciones">
+            <button className="boton" type="button" onClick={() => previsualizar(borrador.inicio_ms)} disabled={previsualizando}>
+              Previsualizar fragmento
+            </button>
+            <button
+              className="boton secundario"
+              type="button"
+              onClick={() => previsualizar(Math.max(borrador.inicio_ms, borrador.fin_ms - 3000))}
+              disabled={previsualizando}
+            >
+              Ver los últimos 3 s
+            </button>
+            <button className="boton aceptar" type="button" disabled={ocupado || !sinGuardar} onClick={() => void guardar()}>
+              Guardar ajuste
+            </button>
+            <button className="boton secundario" type="button" disabled={ocupado || !sinGuardar} onClick={descartarCambios}>
+              Descartar cambios
+            </button>
+            <button
+              className="boton secundario editor-acciones-ancha"
+              type="button"
+              disabled={ocupado || !ajuste.editado}
+              onClick={() => void restaurar()}
+            >
+              Restaurar límites originales
+            </button>
+          </div>
+          {cortaZona && (
+            <p className="mensaje-error" role="status">
+              El recorte deja fuera parte de los segundos clave del evento. Revise la vista previa.
+            </p>
+          )}
+
+          {(["inicio", "fin"] as const).map((extremo) => {
+            const valor = extremo === "inicio" ? borrador.inicio_ms : borrador.fin_ms;
+            const etiqueta = extremo === "inicio" ? "Inicio" : "Final";
+            return (
+              <div key={extremo} className="editor-extremo">
+                <div className="editor-extremo-cabecera">
+                  <span className="texto-secundario">{etiqueta}</span>
+                  <span className="editor-tiempo">{formatearPrecision(valor)}</span>
+                </div>
+                <div className="editor-pasos" role="group" aria-label={`Ajuste fino del ${etiqueta.toLowerCase()}`}>
+                  {[-PASO_GRUESO_MS, -PASO_FINO_MS, PASO_FINO_MS, PASO_GRUESO_MS].map((delta) => (
+                    <button
+                      key={delta}
+                      className="boton secundario"
+                      type="button"
+                      onClick={() => aplicar(extremo, valor + delta)}
+                    >
+                      {delta > 0 ? "+" : "−"}
+                      {Math.abs(delta) === PASO_GRUESO_MS ? "1 s" : "0,1 s"}
+                    </button>
+                  ))}
+                </div>
+                <button className="boton secundario pequeno" type="button" onClick={() => aplicar(extremo, cursorMs)}>
+                  Marcar {extremo === "inicio" ? "inicio" : "final"} en la posición actual
+                </button>
+              </div>
+            );
+          })}
+
+
         </div>
       </div>
-
-      {cortaZona && (
-        <p className="mensaje-error" role="status">
-          El recorte deja fuera parte de los segundos clave del evento. Revise la vista previa.
-        </p>
-      )}
-
-      <div className="fila-acciones">
-        <button className="boton" type="button" onClick={() => previsualizar(borrador.inicio_ms)} disabled={previsualizando}>
-          Previsualizar fragmento
-        </button>
-        <button
-          className="boton secundario"
-          type="button"
-          onClick={() => previsualizar(Math.max(borrador.inicio_ms, borrador.fin_ms - 3000))}
-          disabled={previsualizando}
-        >
-          Ver los últimos 3 s
-        </button>
-        <button className="boton aceptar" type="button" disabled={ocupado || !sinGuardar} onClick={() => void guardar()}>
-          Guardar ajuste
-        </button>
-        <button className="boton secundario" type="button" disabled={ocupado || !sinGuardar} onClick={descartarCambios}>
-          Descartar cambios
-        </button>
-        <button className="boton secundario" type="button" disabled={ocupado || !ajuste.editado} onClick={() => void restaurar()}>
-          Restaurar límites originales
-        </button>
-      </div>
-
       <h3 className="titulo-historial">Sugerencias de recorte</h3>
       {errorSugerencias !== null && (
         <p className="texto-secundario">No se pudieron calcular sugerencias: {errorSugerencias}</p>

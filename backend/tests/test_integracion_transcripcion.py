@@ -96,12 +96,13 @@ def test_sin_transcripcion_el_texto_es_el_de_siempre():
 
 
 def test_un_extracto_largo_corta_en_palabra_completa():
-    frase = " ".join(["palabra"] * 100)
+    # Palabras distintas: una frase que repite la misma palabra se descarta como error de reconocimiento (D-101).
+    frase = " ".join(f"palabra{i}" for i in range(100))
     texto = PlantillasSenales().generar(_contexto(TranscripcionClip("completa", (frase,))))
     extracto = texto.descripcion.split("«", 1)[1].split("»", 1)[0]
     assert extracto.endswith("…")
     assert len(extracto) <= generadores.MAXIMO_CARACTERES_EXTRACTO + 1
-    assert set(extracto.rstrip("…").split()) == {"palabra"}
+    assert all(palabra.startswith("palabra") for palabra in extracto.rstrip("…").split())
 
 
 # --- Persistencia y tiempos (SQLite real) ------------------------------------------------------

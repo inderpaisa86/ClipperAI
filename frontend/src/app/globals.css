@@ -1949,16 +1949,34 @@ kbd {
   margin: 1rem 0 0.5rem;
 }
 
-/* Editor de clips (D-099): reproductor, línea de tiempo sencilla y controles de precisión. */
-.editor-rejilla {
+/* Editor de clips (D-099, D-100): reproductor y línea de tiempo a la izquierda, panel de edición a la derecha. */
+.contenedor.contenedor-editor {
+  max-width: 1680px;
+  padding: 1rem 1rem 2rem;
+}
+
+.editor-disposicion {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .editor-disposicion {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+.editor-principal {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .editor-reproductor {
   width: 100%;
-  max-height: 62vh;
+  max-height: 70vh;
   background: #000;
   border-radius: 10px;
   border: 1px solid var(--borde);
@@ -1966,8 +1984,8 @@ kbd {
 
 .editor-pista {
   position: relative;
-  height: 56px;
-  margin: 0.9rem 0.6rem 0.4rem;
+  height: 76px;
+  margin: 1rem 0.9rem 0.5rem;
   background: var(--superficie-elevada);
   border: 1px solid var(--borde);
   border-radius: 8px;
@@ -1979,86 +1997,202 @@ kbd {
 .editor-pista-nucleo,
 .editor-pista-seleccion {
   position: absolute;
-  top: 0;
-  bottom: 0;
   pointer-events: none;
 }
 
+/* Límites originales: rayado sobre toda la altura. */
 .editor-pista-original {
-  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px);
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0 6px, transparent 6px 12px);
+  border-left: 1px dashed var(--texto-secundario);
+  border-right: 1px dashed var(--texto-secundario);
 }
 
-.editor-pista-nucleo {
-  background: rgba(56, 189, 248, 0.22);
-  border-left: 1px dashed var(--cian);
-  border-right: 1px dashed var(--cian);
-}
-
+/* Clip seleccionado: relleno naranja con borde arriba y abajo. */
 .editor-pista-seleccion {
-  background: var(--acento-suave);
-  border-top: 3px solid var(--acento);
-  border-bottom: 3px solid var(--acento);
+  top: 0;
+  bottom: 0;
+  background: rgba(249, 115, 22, 0.22);
+  border-top: 4px solid var(--acento);
+  border-bottom: 4px solid var(--acento);
+}
+
+/* Zona protegida: franja azul sólida en la parte baja, visible aunque la selección la cubra. */
+.editor-pista-nucleo {
+  bottom: 4px;
+  height: 14px;
+  background: var(--cian);
+  opacity: 0.85;
+  border-radius: 3px;
 }
 
 .editor-asa {
   position: absolute;
-  top: -6px;
-  bottom: -6px;
-  width: 14px;
-  margin-left: -7px;
-  border-radius: 5px;
+  z-index: 2;
+  top: -12px;
+  bottom: -12px;
+  width: 18px;
+  margin-left: -9px;
+  border-radius: 6px;
   background: var(--acento);
   cursor: ew-resize;
   touch-action: none;
+  box-shadow: 0 0 0 2px var(--fondo);
+}
+
+/* Barra interior que sugiere que se puede agarrar. */
+.editor-asa::after {
+  content: "";
+  position: absolute;
+  top: 28%;
+  bottom: 28%;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--sobre-acento);
+  opacity: 0.7;
+  border-radius: 1px;
+}
+
+/* Zona de agarre ampliada hacia afuera: el asa de inicio hacia la izquierda y la de final hacia la derecha. */
+.editor-asa::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+}
+
+.editor-asa-inicio::before {
+  left: -22px;
+  right: -4px;
+}
+
+.editor-asa-fin::before {
+  left: -4px;
+  right: -22px;
+}
+
+.editor-asa:hover,
+.editor-asa:active {
+  background: var(--acento-vivo);
+  z-index: 3;
 }
 
 .editor-asa:focus-visible {
   outline: 2px solid var(--texto);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  z-index: 3;
 }
 
 .editor-cabezal {
   position: absolute;
-  top: -4px;
-  bottom: -4px;
+  top: -6px;
+  bottom: -6px;
   width: 2px;
   margin-left: -1px;
   background: var(--texto);
   pointer-events: none;
+  z-index: 1;
 }
 
 .editor-leyenda {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.9rem;
+  gap: 0.4rem 1rem;
+  align-items: center;
   font-size: 0.8rem;
   color: var(--texto-secundario);
 }
 
-.editor-controles {
+.editor-leyenda-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.editor-muestra {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.editor-muestra.seleccion {
+  background: rgba(249, 115, 22, 0.3);
+  border-top: 3px solid var(--acento);
+  border-bottom: 3px solid var(--acento);
+}
+
+.editor-muestra.zona {
+  background: var(--cian);
+}
+
+.editor-muestra.original {
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 3px, transparent 3px 6px);
+  border: 1px dashed var(--texto-secundario);
+}
+
+.editor-panel {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .editor-extremo {
   border: 1px solid var(--borde);
   border-radius: 10px;
-  padding: 0.7rem 0.8rem;
+  padding: 0.8rem 0.9rem;
   background: var(--superficie);
 }
 
+.editor-extremo-cabecera {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .editor-tiempo {
-  font-size: 1.5rem;
+  font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
+.editor-duracion {
+  color: var(--acento-vivo);
+}
+
 .editor-pasos {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.4rem;
-  margin: 0.5rem 0;
+  margin: 0.6rem 0;
+}
+
+.editor-pasos .boton {
+  min-height: 2.4rem;
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+
+.editor-acciones {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.editor-acciones .boton {
+  min-height: 2.6rem;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 0.9rem;
+  padding-inline: 0.5rem;
+}
+
+.editor-acciones-ancha {
+  grid-column: 1 / -1;
 }
 
 .editor-sugerencia {
@@ -2068,6 +2202,7 @@ kbd {
   margin: 0.5rem 0;
 }
 
+/* Flujo de publicación: tarjetas completas y barra compacta. */
 .flujo-pasos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -2099,4 +2234,207 @@ kbd {
 
 .flujo-paso strong {
   display: block;
+}
+
+.flujo-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.flujo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+}
+
+.flujo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--superficie);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.flujo-chip-punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--neutral);
+}
+
+.flujo-chip[data-estado="completo"] {
+  border-color: var(--ok);
+}
+
+.flujo-chip[data-estado="completo"] .flujo-chip-punto {
+  background: var(--ok);
+}
+
+.flujo-chip[data-estado="en_curso"] {
+  border-color: var(--aviso);
+}
+
+.flujo-chip[data-estado="en_curso"] .flujo-chip-punto {
+  background: var(--aviso);
+}
+
+.flujo-chip[data-estado="error"] {
+  border-color: var(--error);
+}
+
+.flujo-chip[data-estado="error"] .flujo-chip-punto {
+  background: var(--error);
+}
+
+.flujo-resumen {
+  white-space: nowrap;
+}
+.editor-controles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+/* Preparación de publicaciones (D-101) */
+.panel-publicacion {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--borde);
+}
+
+.pestana {
+  padding: 0.5rem 0.85rem;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--texto-secundario);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pestana:hover {
+  color: var(--texto);
+}
+
+.pestana.activa {
+  color: var(--texto);
+  border-bottom-color: var(--acento);
+  background: var(--superficie-elevada);
+}
+
+.pestana:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.pestana-contenido {
+  min-width: 0;
+}
+
+.campos-publicacion {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.campos-publicacion label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.panel-publicacion p,
+.panel-publicacion h3,
+.panel-publicacion h4 {
+  margin: 0;
+}
+
+.panel-publicacion .encabezado-revision {
+  margin-bottom: 0;
+}
+
+.etiqueta-contador {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.contador {
+  color: var(--texto-secundario);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.contador.excedido {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.barra-guardado {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--borde);
+}
+
+.lista-versiones {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.25rem;
+}
+
+.lista-versiones li {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.lista-recursos {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.datos-clip {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.datos-clip dt {
+  color: var(--texto-secundario);
+}
+
+.datos-clip dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .datos-clip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pestana {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.9rem;
+  }
 }

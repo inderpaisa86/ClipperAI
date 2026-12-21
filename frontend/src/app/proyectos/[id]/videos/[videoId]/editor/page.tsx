@@ -20,7 +20,7 @@ export default async function PaginaEditor({ params, searchParams }: Props) {
 
   if (candidatoId === null) {
     return (
-      <main className="contenedor">
+      <main className="contenedor contenedor-editor">
         <section className="tarjeta">
           <h2>Editor de clip</h2>
           <p className="texto-secundario">
@@ -35,7 +35,7 @@ export default async function PaginaEditor({ params, searchParams }: Props) {
   }
 
   return (
-    <main className="contenedor">
+    <main className="contenedor contenedor-editor">
       <EditorClip proyectoId={Number(id)} videoId={Number(videoId)} candidatoId={candidatoId} />
     </main>
   );

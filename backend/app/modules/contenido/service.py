@@ -12,7 +12,7 @@ import sqlite3
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from app.core.errores import Conflicto, SolicitudInvalida
+from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.db.conexion import transaccion_inmediata
 from app.modules.ajustes import service as ajustes
 from app.modules.candidates import service as candidatos
@@ -36,6 +36,7 @@ LIMITE_DESCRIPCION = 2000
 LIMITE_COPY = 500
 PATRON_HASHTAG = re.compile(r"^#?\w{1,50}$")
 AVISO_EDITADO_A_MANO = "Texto escrito o editado a mano. No procede de señales automáticas."
+AVISO_RESTAURADA = "Copia de la versión"
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,24 @@ def textos_derivados(vigente: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "hashtags": etiquetas[: lim["instagram_reels"]["hashtags"]],
         },
     }
+
+
+def _ajustar_plataformas(plataformas: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]] | None:
+    """Recorta el texto generado a los límites de ClipperAI. Corta en palabra completa y no cambia palabras."""
+    if not plataformas:
+        return None
+    ajustadas: dict[str, dict[str, Any]] = {}
+    for nombre in PLATAFORMAS:
+        valor = plataformas.get(nombre)
+        if valor is None:
+            continue
+        lim = LIMITES_PLATAFORMA[nombre]
+        ajustadas[nombre] = {
+            "titulo": _recortar(valor.get("titulo"), lim["titulo"]),
+            "texto": _recortar(valor.get("texto"), lim["texto"]),
+            "hashtags": list(valor.get("hashtags") or [])[: lim["hashtags"]],
+        }
+    return ajustadas or None
 
 
 def _validar_plataformas(plataformas: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -174,6 +193,7 @@ def _fila_a_dict(fila: sqlite3.Row) -> dict[str, Any]:
     metadatos = json.loads(fila["metadatos_json"])
     return {
         "plataformas": metadatos.get("plataformas"),
+        "restaurada_de": metadatos.get("restaurada_de"),
         "id": fila["id"],
         "candidato_id": fila["candidato_id"],
         "numero": fila["numero"],
@@ -253,6 +273,7 @@ def historial(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]
         "estado_revision": datos["estado_revision"],
         "limites": ajustes.limites_vigentes(conexion, candidato_id),
         "plataformas": _plataformas_de(vigente),
+        "limites_texto": LIMITES_PLATAFORMA,
         "vigente": vigente,
         "desactualizado": desactualizado,
         "versiones": versiones,
@@ -266,8 +287,12 @@ def _plataformas_de(vigente: dict[str, Any] | None) -> dict[str, Any] | None:
     if vigente["plataformas"]:
         guardados = vigente["plataformas"]
         base = textos_derivados(vigente)
-        return {"derivado": False, "textos": {n: guardados.get(n) or base[n] for n in PLATAFORMAS}}
-    return {"derivado": True, "textos": textos_derivados(vigente)}
+        return {
+            "derivado": False,
+            "origen": vigente["origen"],
+            "textos": {n: guardados.get(n) or base[n] for n in PLATAFORMAS},
+        }
+    return {"derivado": True, "origen": "derivado", "textos": textos_derivados(vigente)}
 
 
 def generar(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
@@ -291,8 +316,84 @@ def generar(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
             avisos=texto.avisos,
             senales=texto.senales,
             digest=_digest(contexto, datos["perfil_version"]),
+            plataformas=_ajustar_plataformas(texto.plataformas),
         )
     return _fila_a_dict(repository.obtener(conexion, fila_id))
+
+
+def restaurar(conexion: sqlite3.Connection, candidato_id: int, numero: int) -> dict[str, Any]:
+    """Crea una versión nueva con el contenido de una anterior. El historial no se toca (D-101).
+
+    La copia conserva el origen, la fuente y la huella de entradas de la versión restaurada. Así, si los datos del
+    clip cambiaron desde entonces, la versión restaurada figura como desactualizada igual que lo estaba.
+    """
+    with transaccion_inmediata(conexion):
+        _candidato_aceptado(conexion, candidato_id)
+        versiones = {fila["numero"]: fila for fila in repository.listar(conexion, candidato_id)}
+        origen = versiones.get(numero)
+        if origen is None:
+            raise NoEncontrado(f"La versión {numero} no existe para este candidato.")
+        metadatos = json.loads(origen["metadatos_json"])
+        avisos = [a for a in metadatos["avisos"] if not a.startswith(AVISO_RESTAURADA)]
+        avisos.append(f"{AVISO_RESTAURADA} {numero}.")
+        fila_id = repository.insertar(
+            conexion,
+            {
+                "candidato_id": candidato_id,
+                "numero": repository.siguiente_numero(conexion, candidato_id),
+                "origen": origen["origen"],
+                "fuente": origen["fuente"],
+                "generador_id": origen["generador_id"],
+                "generador_version": origen["generador_version"],
+                "perfil_id": origen["perfil_id"],
+                "perfil_version": origen["perfil_version"],
+                "idioma": origen["idioma"],
+                "estado": origen["estado"],
+                "titulo": origen["titulo"],
+                "descripcion": origen["descripcion"],
+                "copy_social": origen["copy_social"],
+                "hashtags_json": origen["hashtags_json"],
+                "metadatos_json": canonico({**metadatos, "avisos": avisos, "restaurada_de": numero}),
+                "entradas_digest": origen["entradas_digest"],
+            },
+        )
+    return _fila_a_dict(repository.obtener(conexion, fila_id))
+
+
+def estado_subtitulos(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
+    """Si el clip tiene subtítulos con sus límites vigentes y cuánto cubre la transcripción."""
+    datos = _datos_con_limites_vigentes(conexion, candidatos.detalle_candidato(conexion, candidato_id))
+    estado = transcripciones.estado_de_intervalos(
+        conexion, datos["video_id"], [(datos["inicio_ms"], datos["fin_ms"])]
+    )[0]
+    srt = transcripciones.subtitulos_del_intervalo(conexion, datos["video_id"], datos["inicio_ms"], datos["fin_ms"])
+    bloques = srt.count(" --> ") if srt else 0
+    if srt is not None:
+        motivo = None
+    elif not estado["disponible"]:
+        motivo = "El video no tiene transcripción para este intervalo."
+    elif estado["cobertura"] != transcripciones.COBERTURA_COMPLETA:
+        motivo = "La transcripción cubre solo una parte del clip. No se generan subtítulos incompletos."
+    else:
+        motivo = "La transcripción no tiene palabras en el intervalo del clip."
+    return {
+        "candidato_id": candidato_id,
+        "inicio_ms": datos["inicio_ms"],
+        "fin_ms": datos["fin_ms"],
+        "disponible": srt is not None,
+        "cobertura": estado["cobertura"],
+        "bloques": bloques,
+        "motivo": motivo,
+    }
+
+
+def subtitulos_srt(conexion: sqlite3.Connection, candidato_id: int) -> tuple[str, str]:
+    """SRT del clip con tiempos relativos al inicio vigente, y su nombre de descarga."""
+    datos = _datos_con_limites_vigentes(conexion, candidatos.detalle_candidato(conexion, candidato_id))
+    srt = transcripciones.subtitulos_del_intervalo(conexion, datos["video_id"], datos["inicio_ms"], datos["fin_ms"])
+    if srt is None:
+        raise NoEncontrado("Este clip no tiene subtítulos utilizables.")
+    return srt, f"clip-candidato{candidato_id}.srt"
 
 
 def _opcional(valor: str | None, maximo: int, nombre: str) -> str | None:

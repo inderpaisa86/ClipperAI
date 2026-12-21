@@ -13,7 +13,8 @@ Sin transcripción, el resultado es el mismo que antes de D-088.
 """
 
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 FUENTE_SENALES = "senales"
@@ -53,6 +54,11 @@ PATRON_FIN_ORACION = re.compile(r"(?<=[.!?…])\s+")
 AVG_LOGPROB_MINIMO = -0.9
 NO_SPEECH_MAXIMO = 0.6
 PROBABILIDAD_PALABRAS_MINIMA = 0.5
+# Un segmento repetido (D-101): el reconocimiento de voz a veces entra en bucle y emite la misma frase varias veces.
+PALABRAS_MIN_REPETITIVO = 4
+AVISO_REPETICIONES = (
+    "Se omitieron frases repetidas del reconocimiento de voz. Suelen ser errores y no se usan como texto."
+)
 AVISO_TEXTO_POCO_FIABLE = (
     "El reconocimiento de voz tiene poca confianza en este fragmento. No se usó su texto para el título."
 )
@@ -117,6 +123,24 @@ class TranscripcionClip:
     def texto(self) -> str:
         return " ".join(self.textos)
 
+    def indices_repetidos(self) -> frozenset[int]:
+        """Posiciones de segmentos que repiten otro segmento idéntico o que repiten palabras dentro de sí mismos."""
+        normalizados = [normalizar(t) for t in self.textos]
+        cuentas = Counter(n for n in normalizados if n)
+        return frozenset(
+            i
+            for i, n in enumerate(normalizados)
+            if n and (cuentas[n] > 1 or es_repetitivo(n))
+        )
+
+    def texto_sin_repeticiones(self) -> str:
+        repetidos = self.indices_repetidos()
+        return " ".join(t for i, t in enumerate(self.textos) if i not in repetidos)
+
+    @property
+    def hay_repeticiones(self) -> bool:
+        return bool(self.indices_repetidos())
+
     @property
     def suficiente(self) -> bool:
         return len(self.texto().split()) >= MINIMO_PALABRAS_TEXTO
@@ -131,8 +155,9 @@ class TranscripcionClip:
         """Textos de los tramos de segmentos fiables seguidos. Un segmento dudoso corta el tramo."""
         grupos: list[list[str]] = []
         anterior_fiable = False
-        for texto, medida in zip(self.textos, self.confianza):
-            fiable = medida is not None and medida.es_fiable
+        repetidos = self.indices_repetidos()
+        for posicion, (texto, medida) in enumerate(zip(self.textos, self.confianza)):
+            fiable = medida is not None and medida.es_fiable and posicion not in repetidos
             if fiable:
                 if anterior_fiable:
                     grupos[-1].append(texto)
@@ -143,7 +168,7 @@ class TranscripcionClip:
 
     @property
     def hay_partes_dudosas(self) -> bool:
-        return any(medida is None or not medida.es_fiable for medida in self.confianza)
+        return self.hay_repeticiones or any(medida is None or not medida.es_fiable for medida in self.confianza)
 
 
 @dataclass(frozen=True)
@@ -171,6 +196,10 @@ class TextoGenerado:
     hashtags: tuple[str, ...]
     avisos: tuple[str, ...]
     senales: tuple[str, ...]
+    # Texto propio de cada plataforma (D-101). None si no hay texto: no se inventa uno para rellenar.
+    plataformas: dict[str, dict] | None = None
+    # Oración del audio reconocido que sirve de título. Solo se rellena si pasó los filtros de confianza.
+    frase: str | None = None
 
 
 class GeneradorTexto(Protocol):
@@ -181,6 +210,18 @@ class GeneradorTexto(Protocol):
     def version(self) -> str: ...
 
     def generar(self, contexto: ContextoClip) -> TextoGenerado: ...
+
+
+def normalizar(texto: str) -> str:
+    """Minúsculas, sin signos y con espacios únicos: dos segmentos que dicen lo mismo dan el mismo resultado."""
+    sin_signos = re.sub(r"[^\w\s]", " ", texto.lower())
+    return " ".join(sin_signos.split())
+
+
+def es_repetitivo(normalizado: str) -> bool:
+    """True si un segmento largo repite casi siempre las mismas palabras ("no no no no vamos")."""
+    palabras = normalizado.split()
+    return len(palabras) >= PALABRAS_MIN_REPETITIVO and len(set(palabras)) / len(palabras) < PROPORCION_MIN_PALABRAS_DISTINTAS
 
 
 def tiempo(ms: int) -> str:
@@ -279,14 +320,21 @@ class PlantillasSenales:
     """
 
     id = "plantillas_senales"
-    version = "1.3.0"
+    version = "1.4.0"
 
     def generar(self, contexto: ContextoClip) -> TextoGenerado:
+        """Versión 1.4.0 (D-101): descarta frases repetidas y añade un texto propio para cada plataforma."""
+        texto = self._generar_general(contexto)
+        return replace(texto, plataformas=_textos_por_plataforma(texto, contexto))
+
+    def _generar_general(self, contexto: ContextoClip) -> TextoGenerado:
         transcripcion = contexto.transcripcion
         if transcripcion is not None and transcripcion.suficiente:
             if not transcripcion.tiene_confianza:
                 # Transcripción anterior a D-094: no hay evidencia de fiabilidad, así que el título es neutro.
-                return self._desde_transcripcion(contexto, transcripcion, None)
+                if len(transcripcion.texto_sin_repeticiones().split()) >= MINIMO_PALABRAS_TEXTO:
+                    return self._desde_transcripcion(contexto, transcripcion, None)
+                return self._desde_senales(contexto, texto_poco_fiable=True)
             grupos = transcripcion.grupos_fiables()
             if len(" ".join(grupos).split()) >= MINIMO_PALABRAS_TEXTO:
                 return self._desde_transcripcion(contexto, transcripcion, grupos)
@@ -344,7 +392,7 @@ class PlantillasSenales:
         inicio = tiempo(contexto.inicio_ms)
         fin = tiempo(contexto.fin_ms)
         duracion_s = round((contexto.fin_ms - contexto.inicio_ms) / 1000)
-        extracto = _extracto(" ".join(grupos) if grupos is not None else transcripcion.texto())
+        extracto = _extracto(" ".join(grupos) if grupos is not None else transcripcion.texto_sin_repeticiones())
         descripcion = (
             f"Fragmento de {duracion_s} s, de {inicio} a {fin}. "
             f"Texto reconocido automáticamente (puede contener errores): «{extracto}»."
@@ -357,6 +405,8 @@ class PlantillasSenales:
             avisos.append(AVISO_COBERTURA_PARCIAL)
         if grupos is not None and transcripcion.hay_partes_dudosas:
             avisos.append(AVISO_PARTE_POCO_FIABLE)
+        if transcripcion.hay_repeticiones:
+            avisos.append(AVISO_REPETICIONES)
         frase = frase_destacada_de_grupos(grupos) if grupos is not None else None
         if grupos is None:
             avisos.append(AVISO_SIN_CONFIANZA)
@@ -376,7 +426,56 @@ class PlantillasSenales:
             hashtags=hashtags,
             avisos=tuple(avisos) + _avisos_de_advertencia(contexto),
             senales=senales,
+            frase=frase.strip() if frase is not None else None,
         )
+
+
+def _mayuscula_inicial(frase: str) -> str:
+    for i, caracter in enumerate(frase):
+        if caracter.isalpha():
+            return frase[:i] + caracter.upper() + frase[i + 1 :]
+    return frase
+
+
+HASHTAG_PLATAFORMA = {"tiktok": (), "youtube_shorts": ("#shorts",), "instagram_reels": ("#reels",)}
+
+
+def _textos_por_plataforma(texto: TextoGenerado, contexto: ContextoClip) -> dict[str, dict] | None:
+    """Un texto distinto para cada red, con los mismos hechos (D-101). Solo cambia la presentación.
+
+    Los hechos son los del texto general: duración, intervalo, señales medidas y, si pasó los filtros, una frase
+    del audio. TikTok va directo y corto, Shorts lleva título y descripción, y Reels redacta una frase natural.
+    Los límites de longitud los aplica el servicio.
+    """
+    if texto.titulo is None:
+        return None
+    duracion_s = round((contexto.fin_ms - contexto.inicio_ms) / 1000)
+    intervalo = f"{tiempo(contexto.inicio_ms)}–{tiempo(contexto.fin_ms)}"
+    senales = ", ".join(ETIQUETAS_SENAL[s] for s in texto.senales)
+    base = texto.hashtags
+
+    def etiquetas(plataforma: str) -> list[str]:
+        extra = HASHTAG_PLATAFORMA[plataforma]
+        # La etiqueta propia de la red va primero para que el recorte por límite no la quite.
+        return list(dict.fromkeys(extra + base))
+
+    if texto.frase is not None:
+        tiktok = _mayuscula_inicial(texto.frase)
+        reels = f"Un momento de {duracion_s} s del video ({intervalo}). Se oye: «{texto.frase}»"
+    else:
+        tiktok = f"Fragmento de {duracion_s} s del video."
+        reels = f"Un momento de {duracion_s} s del video ({intervalo})."
+        if senales:
+            reels += f" Destaca por: {senales}."
+    return {
+        "tiktok": {"titulo": None, "texto": tiktok, "hashtags": etiquetas("tiktok")},
+        "youtube_shorts": {
+            "titulo": texto.titulo,
+            "texto": texto.descripcion,
+            "hashtags": etiquetas("youtube_shorts"),
+        },
+        "instagram_reels": {"titulo": None, "texto": reels, "hashtags": etiquetas("instagram_reels")},
+    }
 
 
 def _avisos_de_advertencia(contexto: ContextoClip) -> tuple[str, ...]:

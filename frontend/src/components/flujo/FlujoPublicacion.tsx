@@ -17,6 +17,8 @@ type Props = {
   videoId: number;
   /** Cambia cuando la pantalla hizo algo que modifica el flujo (guardar, exportar, aceptar). */
   refresco?: number;
+  /** Barra de una línea con los detalles plegados. Sin ella se muestran las ocho tarjetas. */
+  compacto?: boolean;
 };
 
 async function cargarDatos(videoId: number): Promise<DatosFlujo> {
@@ -31,8 +33,9 @@ async function cargarDatos(videoId: number): Promise<DatosFlujo> {
 }
 
 /** Los ocho pasos del flujo del video, calculados con los datos reales del backend. */
-export function FlujoPublicacion({ videoId, refresco = 0 }: Props) {
+export function FlujoPublicacion({ videoId, refresco = 0, compacto = false }: Props) {
   const [datos, setDatos] = useState<DatosFlujo | null>(null);
+  const [detallesAbiertos, setDetallesAbiertos] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const recargar = useCallback(async () => {
@@ -72,22 +75,63 @@ export function FlujoPublicacion({ videoId, refresco = 0 }: Props) {
   if (datos === null) return <p className="texto-secundario">Cargando el flujo…</p>;
 
   const pasos = calcularFlujo(datos);
-  return (
-    <section aria-label="Flujo de publicación">
-      <ol className="flujo-pasos">
-        {pasos.map((paso, indice) => (
-          <li key={paso.id} className="flujo-paso" data-estado={paso.estado}>
-            <strong>
-              {indice + 1}. {paso.titulo}
-            </strong>
-            <span className={`insignia ${paso.estado === "completo" ? "ok" : paso.estado === "en_curso" ? "aviso" : paso.estado === "error" ? "error" : "neutral"}`}>
-              {ETIQUETA_ESTADO[paso.estado]}
-              {paso.opcional ? " (opcional)" : ""}
-            </span>
-            <div className="texto-secundario">{paso.detalle}</div>
-          </li>
-        ))}
-      </ol>
-    </section>
+  const claseInsignia = (estado: string) =>
+    estado === "completo" ? "ok" : estado === "en_curso" ? "aviso" : estado === "error" ? "error" : "neutral";
+  const listos = pasos.filter((p) => p.estado === "completo").length;
+  const tarjetas = (
+    <ol className="flujo-pasos" id="flujo-detalles">
+      {pasos.map((paso, indice) => (
+        <li key={paso.id} className="flujo-paso" data-estado={paso.estado}>
+          <strong>
+            {indice + 1}. {paso.titulo}
+          </strong>
+          <span className={`insignia ${claseInsignia(paso.estado)}`}>
+            {ETIQUETA_ESTADO[paso.estado]}
+            {paso.opcional ? " (opcional)" : ""}
+          </span>
+          <div className="texto-secundario">{paso.detalle}</div>
+        </li>
+      ))}
+    </ol>
   );
+
+  if (compacto) {
+    return (
+      <section aria-label="Flujo de publicación" className="flujo-compacto">
+        <div className="flujo-barra">
+          <ol className="flujo-chips">
+            {pasos.map((paso, indice) => (
+              <li
+                key={paso.id}
+                className="flujo-chip"
+                data-estado={paso.estado}
+                title={`${paso.titulo}: ${ETIQUETA_ESTADO[paso.estado]}${paso.opcional ? " (opcional)" : ""}. ${paso.detalle}`}
+              >
+                <span className="flujo-chip-punto" aria-hidden="true" />
+                <span>
+                  {indice + 1}. {paso.corto}
+                </span>
+                <span className="sr-only">
+                  : {ETIQUETA_ESTADO[paso.estado]}
+                  {paso.opcional ? " (opcional)" : ""}. {paso.detalle}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <button
+            className="boton secundario pequeno"
+            type="button"
+            aria-expanded={detallesAbiertos}
+            aria-controls="flujo-detalles"
+            onClick={() => setDetallesAbiertos((abierto) => !abierto)}
+          >
+            {detallesAbiertos ? "Ocultar detalles" : "Ver detalles"} ({listos} de {pasos.length} listos)
+          </button>
+        </div>
+        {detallesAbiertos && tarjetas}
+      </section>
+    );
+  }
+
+  return <section aria-label="Flujo de publicación">{tarjetas}</section>;
 }

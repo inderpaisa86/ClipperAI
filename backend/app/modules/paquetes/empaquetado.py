@@ -6,6 +6,7 @@ Los textos y el índice son pequeños y se generan en memoria.
 """
 
 import hashlib
+import json
 import zipfile
 from collections.abc import Callable
 from datetime import datetime
@@ -15,6 +16,7 @@ from typing import Any
 from app.modules.paquetes.service import (
     ETIQUETA_FORMATO,
     NOMBRE_INDICE,
+    NOMBRE_LEEME,
     ClipIncluido,
     ErrorPaquete,
     FormatoIncluido,
@@ -31,6 +33,8 @@ ETIQUETA_FUENTE = {
 }
 ETIQUETA_ORIGEN = {"generado": "generado por el sistema", "manual": "escrito o editado a mano"}
 ETIQUETA_ESTADO = {"borrador": "borrador", "contexto_insuficiente": "contexto insuficiente"}
+ETIQUETA_PLATAFORMA = {"tiktok": "TikTok", "youtube_shorts": "YouTube Shorts", "instagram_reels": "Instagram Reels"}
+VERSION_METADATOS = 1
 
 
 def _tiempo(ms: int) -> str:
@@ -85,6 +89,96 @@ def texto_de_clip(clip: ClipIncluido) -> str:
     return "\r\n".join(lineas) + "\r\n"
 
 
+def texto_de_plataforma(clip: ClipIncluido, plataforma: str) -> str:
+    """Texto listo para copiar y pegar en una red. Solo contiene el texto de esa plataforma."""
+    valor = (clip.plataformas or {}).get(plataforma) or {}
+    etiquetas = " ".join(valor.get("hashtags") or []) or "(sin hashtags)"
+    lineas = [ETIQUETA_PLATAFORMA[plataforma], ""]
+    if valor.get("titulo"):
+        lineas += ["Título:", valor["titulo"], ""]
+    lineas += [
+        "Descripción:" if valor.get("titulo") else "Texto:",
+        valor.get("texto") or "(sin texto)",
+        "",
+        f"Hashtags: {etiquetas}",
+    ]
+    if clip.contenido_desactualizado:
+        lineas += ["", "Aviso: los datos medidos del clip han cambiado desde que se escribió este texto."]
+    for aviso in (clip.contenido or {}).get("avisos") or []:
+        lineas.append(f"Aviso: {aviso}")
+    return "\r\n".join(lineas) + "\r\n"
+
+
+def metadatos_de_clip(plan: Plan, clip: ClipIncluido) -> str:
+    """Datos del clip en JSON. Sin rutas del equipo. Las huellas son las que se registraron al exportar."""
+    contenido = clip.contenido
+    datos: dict[str, Any] = {
+        "version_metadatos": VERSION_METADATOS,
+        "clip": clip.base,
+        "proyecto": plan.proyecto,
+        "video": plan.video,
+        "candidato_id": clip.candidato_id,
+        "limites": {
+            "inicio_ms": clip.inicio_ms,
+            "fin_ms": clip.fin_ms,
+            "duracion_ms": clip.fin_ms - clip.inicio_ms,
+        },
+        "perfil": {"id": clip.perfil_id, "version": clip.perfil_version},
+        "puntuacion": clip.puntuacion,
+        "nivel": clip.nivel,
+        "archivos": [
+            {"nombre": f.nombre_zip, "formato": f.formato, "bytes": f.bytes, "sha256": f.sha256}
+            for f in clip.formatos
+        ],
+        "contenido": (
+            {
+                "version": contenido["numero"],
+                "origen": contenido["origen"],
+                "fuente": contenido["fuente"],
+                "generador": contenido["generador_id"],
+                "generador_version": contenido["generador_version"],
+                "desactualizado": clip.contenido_desactualizado,
+                "creado": contenido["creado"],
+                "avisos": contenido["avisos"],
+                "archivos": {
+                    "general": clip.nombre_texto,
+                    **{p: nombre for p, nombre in clip.nombres_plataformas.items()},
+                },
+            }
+            if contenido is not None
+            else None
+        ),
+        "subtitulos": {"disponible": clip.subtitulos is not None, "archivo": clip.nombre_subtitulos},
+    }
+    return json.dumps(datos, ensure_ascii=False, indent=2) + "\n"
+
+
+def leeme(plan: Plan, creado: str) -> str:
+    """README breve del paquete: qué carpeta tiene qué. Solo menciona lo que el paquete incluye."""
+    datos = resumen(plan)
+    lineas = [
+        "ClipperAI: paquete de publicación",
+        f"Proyecto: {plan.proyecto}. Video: {plan.video}. Creado: {creado}.",
+        "",
+        "Contenido del paquete",
+        "- clips/: los videos (original y, si se exportó, vertical 9:16).",
+        "- publicacion/: un texto por clip y por red (TikTok, YouTube Shorts, Instagram Reels), listo para copiar.",
+        "- contenido/: texto general del clip con título, descripción, datos y avisos.",
+        "- subtitulos/: archivos SRT con tiempos desde el inicio del clip. Solo hay SRT si la transcripción cubre el clip.",
+        "- metadatos/: un JSON por clip con sus límites, perfil, huellas SHA-256 y versión del texto.",
+        f"- {NOMBRE_INDICE}: lista de clips y de lo que no se pudo incluir.",
+        "",
+        f"Este paquete tiene {datos['clips']} clip(s), {datos['archivos_mp4']} video(s), "
+        f"{datos['subtitulos']} subtítulo(s) y {datos['archivos_plataformas']} texto(s) por plataforma.",
+        "",
+        "Antes de publicar",
+        "- Los textos son borradores. Léalos y corríjalos: el reconocimiento de voz puede tener errores.",
+        "- Un texto con un aviso de poca confianza no debe tomarse como cita exacta del video.",
+        "- Los límites de caracteres de ClipperAI son orientativos. Compruebe los de cada red.",
+    ]
+    return "\r\n".join(lineas) + "\r\n"
+
+
 def _linea_subtitulos(con_subtitulos: int, clips: int) -> str:
     if con_subtitulos == 0:
         return "Subtítulos: no hay subtítulos disponibles en este paquete."
@@ -116,6 +210,8 @@ def indice(plan: Plan, creado: str) -> str:
             "  Formatos: " + ", ".join(ETIQUETA_FORMATO[f.formato] for f in clip.formatos),
             "  Archivos: " + ", ".join(f.nombre_zip for f in clip.formatos),
             f"  Texto: {clip.nombre_texto}" if clip.nombre_texto else "  Texto: no disponible",
+            "  Plataformas: " + (", ".join(clip.nombres_plataformas.values()) or "no disponibles"),
+            f"  Metadatos: {clip.nombre_metadatos}",
             f"  Subtítulos: {clip.nombre_subtitulos}" if clip.nombre_subtitulos else "  Subtítulos: no disponibles",
             "",
         ]
@@ -142,7 +238,9 @@ def escribir_zip(
     nombres = [f.nombre_zip for clip in plan.clips for f in clip.formatos]
     nombres += [clip.nombre_texto for clip in plan.clips if clip.nombre_texto is not None]
     nombres += [clip.nombre_subtitulos for clip in plan.clips if clip.nombre_subtitulos is not None]
-    nombres.append(NOMBRE_INDICE)
+    nombres += [nombre for clip in plan.clips for nombre in clip.nombres_plataformas.values()]
+    nombres += [clip.nombre_metadatos for clip in plan.clips]
+    nombres += [NOMBRE_INDICE, NOMBRE_LEEME]
     if len(set(nombres)) != len(nombres):
         raise ErrorPaquete("El paquete tiene nombres de archivo duplicados.")
     total = len(nombres)
@@ -165,8 +263,18 @@ def escribir_zip(
                 _escribir_texto(zf, clip.nombre_subtitulos, clip.subtitulos, fecha)
                 hechos += 1
                 avance(min(99, hechos * 100 // total))
+            for plataforma, nombre in clip.nombres_plataformas.items():
+                cancelado()
+                _escribir_texto(zf, nombre, texto_de_plataforma(clip, plataforma), fecha)
+                hechos += 1
+                avance(min(99, hechos * 100 // total))
+            cancelado()
+            _escribir_texto(zf, clip.nombre_metadatos, metadatos_de_clip(plan, clip), fecha)
+            hechos += 1
+            avance(min(99, hechos * 100 // total))
         cancelado()
         _escribir_texto(zf, NOMBRE_INDICE, indice(plan, creado), fecha)
+        _escribir_texto(zf, NOMBRE_LEEME, leeme(plan, creado), fecha)
 
 
 def _copiar_mp4(zf: zipfile.ZipFile, formato: FormatoIncluido, fecha: tuple[int, ...]) -> None:

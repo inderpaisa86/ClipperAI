@@ -4,6 +4,7 @@ import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.db.conexion import obtener_conexion
@@ -40,6 +41,36 @@ def generar_contenido(
     conexion: sqlite3.Connection = Depends(obtener_conexion),
 ):
     return service.generar(conexion, candidato_id)
+
+
+@router.post("/candidatos/{candidato_id}/contenido/versiones/{numero}/restaurar", status_code=201)
+def restaurar_contenido(
+    candidato_id: int = Path(gt=0),
+    numero: int = Path(gt=0),
+    conexion: sqlite3.Connection = Depends(obtener_conexion),
+):
+    return service.restaurar(conexion, candidato_id, numero)
+
+
+@router.get("/candidatos/{candidato_id}/subtitulos")
+def estado_subtitulos(
+    candidato_id: int = Path(gt=0),
+    conexion: sqlite3.Connection = Depends(obtener_conexion),
+):
+    return service.estado_subtitulos(conexion, candidato_id)
+
+
+@router.get("/candidatos/{candidato_id}/subtitulos/archivo")
+def descargar_subtitulos(
+    candidato_id: int = Path(gt=0),
+    conexion: sqlite3.Connection = Depends(obtener_conexion),
+):
+    texto, nombre = service.subtitulos_srt(conexion, candidato_id)
+    return Response(
+        content=texto.encode("utf-8"),
+        media_type="application/x-subrip",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
 
 
 @router.post("/candidatos/{candidato_id}/contenido/ediciones", status_code=201)

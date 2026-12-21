@@ -1,0 +1,691 @@
+{
+  "pruebas": [
+    {
+      "nombre": "Pestañas presentes",
+      "ok": true,
+      "pestanas": [
+        "General",
+        "TikTok",
+        "YouTube Shorts",
+        "Instagram Reels",
+        "Subtítulos",
+        "Resumen",
+        "Versiones"
+      ]
+    },
+    {
+      "nombre": "General: muestra título y descripción guardados",
+      "ok": true,
+      "titulo": "Fragmento de 29 s (00:28–00:57)"
+    },
+    {
+      "nombre": "General: contadores de caracteres",
+      "ok": true
+    },
+    {
+      "nombre": "General: indicador 'Todo guardado' al abrir",
+      "ok": true
+    },
+    {
+      "nombre": "General: Guardar deshabilitado sin cambios",
+      "ok": true
+    },
+    {
+      "nombre": "General: indicador 'Cambios sin guardar' al editar",
+      "ok": true
+    },
+    {
+      "nombre": "General: contador sube con el texto",
+      "ok": true
+    },
+    {
+      "nombre": "General: descartar restaura el valor guardado",
+      "ok": true
+    },
+    {
+      "nombre": "General: guardar crea una versión manual nueva",
+      "ok": true,
+      "numero": 43
+    },
+    {
+      "nombre": "General: tras guardar vuelve a 'Todo guardado'",
+      "ok": true
+    },
+    {
+      "nombre": "TikTok: texto y hashtags propios",
+      "ok": true,
+      "texto": "Fragmento seleccionado por señales de audio y video (subida de volumen, salto brusco de volumen, cambio de brillo). Revíselo antes de publicar.",
+      "hashtags": "#clip"
+    },
+    {
+      "nombre": "TikTok: contador de hashtags",
+      "ok": true
+    },
+    {
+      "nombre": "TikTok: edición persistida en el backend",
+      "ok": true,
+      "hashtags": [
+        "#warzone",
+        "#clip"
+      ],
+      "texto": "Texto de TikTok escrito a mano",
+      "titulo": null
+    },
+    {
+      "nombre": "TikTok: conserva el título general anterior",
+      "ok": true
+    },
+    {
+      "nombre": "Shorts: título, descripción y hashtags",
+      "ok": true,
+      "titulo": "Titulo editado desde la interfaz"
+    },
+    {
+      "nombre": "Shorts: edición persistida",
+      "ok": true,
+      "hashtags": [
+        "#clip"
+      ],
+      "texto": "Descripcion Shorts escrita a mano.",
+      "titulo": "Titulo Shorts manual"
+    },
+    {
+      "nombre": "Shorts: no pierde la edición de TikTok",
+      "ok": true
+    },
+    {
+      "nombre": "Reels: texto propio distinto al de TikTok",
+      "ok": true,
+      "texto": "Fragmento seleccionado por señales de audio y video (subida de volumen, salto brusco de volumen, cambio de brillo). Revíselo antes de publicar."
+    },
+    {
+      "nombre": "Reels: edición persistida",
+      "ok": true
+    },
+    {
+      "0": "Texto de TikTok escrito a mano",
+      "1": "#warzone #clip",
+      "nombre": "Persistencia tras recargar: TikTok",
+      "ok": true
+    },
+    {
+      "0": "Titulo Shorts manual",
+      "1": "Descripcion Shorts escrita a mano.",
+      "2": "#clip",
+      "nombre": "Persistencia tras recargar: Shorts",
+      "ok": true
+    },
+    {
+      "0": "Descripcion natural para Reels.",
+      "1": "#clip",
+      "nombre": "Persistencia tras recargar: Reels",
+      "ok": true
+    },
+    {
+      "nombre": "Subtítulos: estado 'No disponibles' con motivo",
+      "ok": true,
+      "motivo": "No disponibles Intervalo 0:28 a 0:57. Cobertura de la transcripción: completa"
+    },
+    {
+      "nombre": "Subtítulos: sin enlace de descarga cuando no hay SRT",
+      "ok": true
+    },
+    {
+      "nombre": "Resumen: intervalo, duración y título",
+      "ok": true
+    },
+    {
+      "nombre": "Resumen: estado de recursos coincide con el backend",
+      "ok": true,
+      "faltantes": []
+    },
+    {
+      "nombre": "Resumen: estado de exportaciones",
+      "ok": true,
+      "original": "listo",
+      "vertical": "listo"
+    },
+    {
+      "nombre": "Versiones: lista el historial completo",
+      "ok": true,
+      "versiones": 46
+    },
+    {
+      "nombre": "Versiones: la vigente no ofrece restaurar",
+      "ok": true,
+      "botones": 45
+    },
+    {
+      "nombre": "Restaurar crea una versión nueva",
+      "ok": true,
+      "nueva": 47,
+      "restaurada_de": 1
+    },
+    {
+      "nombre": "Restaurar conserva el historial anterior sin cambios",
+      "ok": true
+    },
+    {
+      "nombre": "Restaurar: la interfaz muestra la versión nueva como vigente",
+      "ok": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · General",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · TikTok",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · YouTube Shorts",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · Instagram Reels",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · Subtítulos",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · Resumen",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1920x1080 · Versiones",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · General",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · TikTok",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · YouTube Shorts",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · Instagram Reels",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · Subtítulos",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · Resumen",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Responsive 1366x768 · Versiones",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "nombre": "Subtítulos disponibles: estado y bloques",
+      "ok": true,
+      "texto": [
+        "Preparar publicación · clip 2:02,0",
+        "Cerrar",
+        "",
+        "Generado con transcripción Versión 9, perfil gaming_exp1, idioma es",
+        "",
+        "General"
+      ]
+    },
+    {
+      "nombre": "Subtítulos: la descarga SRT guarda un archivo con tiempos relativos al inicio vigente",
+      "ok": true,
+      "archivo": "clip-candidato34.srt",
+      "inicio": "1\n00:00:01,000 --> 00:00:07,400\n¿Dónde está el resto del equipo ahora\nmismo? Cub"
+    },
+    {
+      "nombre": "Regenerar con transcripción fiable: el título sale del audio",
+      "ok": true,
+      "titulo": "¿Dónde está el resto del equipo ahora mismo?",
+      "fuente": "transcripcion"
+    },
+    {
+      "nombre": "Reels con transcripción: cita la frase con otra redacción",
+      "ok": true,
+      "texto": "Un momento de 26 s del video (02:02–02:28). Se oye: «¿Dónde está el resto del equipo ahora mismo?»"
+    },
+    {
+      "nombre": "Paquete: la vista previa informa archivos de plataforma, subtítulos y total",
+      "ok": true,
+      "extracto": [
+        "Paquete de publicación (ZIP)",
+        "Paquete en cola. El ZIP aparecerá aquí cuando esté listo.",
+        "Clips incluidos\t6",
+        "Subtítulos\t1",
+        "Archivos en el ZIP\t41 (incluye indice_general.txt y README.txt)",
+        "Descargar último ZIP (112,2 MB)"
+      ]
+    },
+    {
+      "nombre": "Paquete: el ZIP se descarga desde la interfaz",
+      "ok": true,
+      "zips": [
+        "ClipperAI_Warzone2_aislado_2026-12-21_1332.zip"
+      ]
+    }
+  ],
+  "consola": [
+    {
+      "tipo": "log.error",
+      "texto": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:3000/favicon.ico"
+    }
+  ],
+  "excepciones": [],
+  "red_fallos": [
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/backend/videos/1/stream",
+      "error": "net::ERR_ABORTED",
+      "cancelado": true
+    }
+  ],
+  "red_http": [
+    {
+      "url": "http://127.0.0.1:3000/favicon.ico",
+      "estado": 404
+    }
+  ],
+  "responsive": [
+    {
+      "viewport": "1920x1080",
+      "pestana": "General",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1920x1080",
+      "pestana": "TikTok",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1920x1080",
+      "pestana": "YouTube Shorts",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1920x1080",
+      "pestana": "Instagram Reels",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1920x1080",
+      "pestana": "Subtítulos",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1920x1080",
+      "pestana": "Resumen",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1920x1080",
+      "pestana": "Versiones",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "General",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "TikTok",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "YouTube Shorts",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "Instagram Reels",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "Subtítulos",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "Resumen",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    },
+    {
+      "viewport": "1366x768",
+      "pestana": "Versiones",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "fuera": [],
+      "textosPequenos": 0,
+      "camposSinEstilo": [],
+      "accionesVisibles": true,
+      "pestanasFilas": 1,
+      "pestanasDentro": true
+    }
+  ],
+  "mediciones": {
+    "consola_errores": [
+      {
+        "tipo": "log.error",
+        "texto": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:3000/favicon.ico"
+      }
+    ]
+  },
+  "zip_descargado": "ClipperAI_Warzone2_aislado_2026-12-21_1332.zip"
+}

@@ -79,8 +79,15 @@ def test_con_transcripcion_el_titulo_y_el_copy_usan_la_frase_del_audio():
     assert generadores.AVISO_TRANSCRIPCION_AUTOMATICA in texto.avisos
 
 
-def test_con_transcripcion_pero_sin_frase_util_el_titulo_es_neutro():
+def test_un_texto_que_solo_repite_palabras_no_se_cita_y_el_titulo_es_neutro():
     texto = _generar("eh eh eh eh eh eh eh eh")
+    assert texto.fuente == "senales"
+    assert texto.titulo == "Fragmento de 27 s (10:06–10:33)"
+    assert "eh eh" not in (texto.descripcion or "")
+
+
+def test_con_transcripcion_pero_sin_frase_util_el_titulo_es_neutro():
+    texto = _generar("uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis")
     assert texto.fuente == "transcripcion"
     assert texto.titulo == "Fragmento de 27 s (10:06–10:33)"
     assert generadores.AVISO_TITULO_DE_LA_TRANSCRIPCION not in texto.avisos

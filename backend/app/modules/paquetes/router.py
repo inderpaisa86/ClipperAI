@@ -23,6 +23,15 @@ def _raiz(request: Request) -> RaizDatos:
     return RaizDatos(request.app.state.configuracion.data_dir)
 
 
+@router.get("/candidatos/{candidato_id}/preparacion")
+def preparacion_candidato(
+    request: Request,
+    candidato_id: int = Path(gt=0),
+    conexion: sqlite3.Connection = Depends(obtener_conexion),
+):
+    return service.preparacion(conexion, _raiz(request), candidato_id)
+
+
 @router.post("/videos/{video_id}/paquetes/previa")
 def previa_paquete(
     request: Request,

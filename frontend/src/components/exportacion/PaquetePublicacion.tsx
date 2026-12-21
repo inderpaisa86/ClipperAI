@@ -108,7 +108,7 @@ export function PaquetePublicacion({ videoId, seleccion, exportaciones }: Props)
     <section className="paquete-publicacion" aria-labelledby="titulo-paquete">
       <h3 className="titulo-historial" id="titulo-paquete">Paquete de publicación (ZIP)</h3>
       <p className="texto-secundario">
-        Reúne los MP4 exportados, sus textos de publicación y un índice. No incluye candidatos descartados ni
+        Reúne los MP4 exportados, sus textos de publicación por plataforma, los subtítulos disponibles, los metadatos de cada clip, un índice y un README. No incluye candidatos descartados ni
         exportaciones que no hayan terminado.
       </p>
 
@@ -169,7 +169,7 @@ export function PaquetePublicacion({ videoId, seleccion, exportaciones }: Props)
                 </tr>
                 <tr>
                   <th scope="row">Archivos en el ZIP</th>
-                  <td>{previa.archivos_total} (incluye indice_general.txt)</td>
+                  <td>{previa.archivos_total} (incluye indice_general.txt y README.txt)</td>
                 </tr>
                 <tr>
                   <th scope="row">Tamaño aproximado</th>

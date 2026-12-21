@@ -13,6 +13,8 @@ export type TextoPlataforma = {
 export type TextosPorPlataforma = {
   /** True si salen del texto general y nadie los editó para la plataforma. */
   derivado: boolean;
+  /** `derivado`: armado del texto general. `generado` o `manual`: texto guardado de la versión vigente. */
+  origen?: "derivado" | "generado" | "manual";
   textos: Record<Plataforma, TextoPlataforma>;
 };
 
@@ -39,6 +41,8 @@ export type VersionContenido = {
   senales: string[];
   /** Textos por plataforma escritos a mano en esta versión. Null si no hay. */
   plataformas: Partial<Record<Plataforma, TextoPlataforma>> | null;
+  /** Número de la versión de la que esta es copia, si se restauró. */
+  restaurada_de?: number | null;
   creado: string;
 };
 
@@ -47,6 +51,8 @@ export type HistorialContenido = {
   estado_revision: "pendiente" | "aceptado" | "descartado";
   /** Límites del clip con los que se calculó el contenido (D-095). */
   limites?: LimitesClip;
+  /** Límites de ClipperAI para cada texto. Vienen del backend: no se repiten aquí. */
+  limites_texto?: Record<Plataforma, { titulo: number; texto: number; hashtags: number }>;
   /** Textos por plataforma de la versión vigente. Null si todavía no hay texto. */
   plataformas: TextosPorPlataforma | null;
   vigente: VersionContenido | null;
@@ -79,4 +85,78 @@ export function editarContenido(candidatoId: number, edicion: EdicionContenido):
     metodo: "POST",
     cuerpo: edicion,
   });
+}
+
+/** Crea una versión nueva con el contenido de una anterior. El historial no se modifica. */
+export function restaurarContenido(candidatoId: number, numero: number): Promise<VersionContenido> {
+  return solicitarApi<VersionContenido>(`candidatos/${candidatoId}/contenido/versiones/${numero}/restaurar`, {
+    metodo: "POST",
+  });
+}
+
+export type EstadoSubtitulos = {
+  candidato_id: number;
+  inicio_ms: number;
+  fin_ms: number;
+  disponible: boolean;
+  cobertura: "completa" | "parcial" | null;
+  bloques: number;
+  /** Por qué no hay subtítulos. Null si los hay. */
+  motivo: string | null;
+};
+
+export function obtenerEstadoSubtitulos(candidatoId: number): Promise<EstadoSubtitulos> {
+  return solicitarApi<EstadoSubtitulos>(`candidatos/${candidatoId}/subtitulos`);
+}
+
+/** Descarga del SRT con los límites vigentes. Solo responde 200 si hay subtítulos. */
+export function urlDescargaSubtitulos(candidatoId: number): string {
+  return `/api/backend/candidatos/${candidatoId}/subtitulos/archivo`;
+}
+
+export type EstadoRecurso = "listo" | "falta" | "opcional";
+
+export type RecursoPublicacion = {
+  id: string;
+  etiqueta: string;
+  estado: EstadoRecurso;
+  detalle: string | null;
+};
+
+export type EstadoExportacionClip = {
+  estado: "listo" | "en_curso" | "fallido" | "otros_limites" | "sin_exportar";
+  exportacion_id: number | null;
+  bytes: number | null;
+  detalle: string | null;
+};
+
+/** Vista consolidada del clip para publicar. Todos los estados salen del backend. */
+export type PreparacionClip = {
+  candidato_id: number;
+  video_id: number;
+  estado_revision: "pendiente" | "aceptado" | "descartado";
+  limites: LimitesClip;
+  perfil_id: string;
+  nivel: string | null;
+  puntuacion: number;
+  contenido: {
+    numero: number;
+    origen: "generado" | "manual";
+    fuente: "senales" | "transcripcion" | "ninguna";
+    avisos: string[];
+    desactualizado: boolean;
+  } | null;
+  titulo: string | null;
+  descripcion: string | null;
+  hashtags: string[];
+  plataformas: Record<Plataforma, TextoPlataforma> | null;
+  subtitulos: EstadoSubtitulos;
+  exportaciones: Record<"original" | "vertical_9_16", EstadoExportacionClip>;
+  recursos: RecursoPublicacion[];
+  faltantes: string[];
+  listo_para_paquete: boolean;
+};
+
+export function obtenerPreparacion(candidatoId: number): Promise<PreparacionClip> {
+  return solicitarApi<PreparacionClip>(`candidatos/${candidatoId}/preparacion`);
 }

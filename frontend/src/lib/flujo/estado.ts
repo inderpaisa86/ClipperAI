@@ -9,6 +9,8 @@ import { exportacionCompletada } from "@/lib/exportacion/estado";
 export type PasoFlujo = {
   id: string;
   titulo: string;
+  /** Nombre breve para la barra compacta. */
+  corto: string;
   estado: EstadoPaso;
   detalle: string;
   /** El paso no bloquea los siguientes. */
@@ -77,10 +79,11 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     datos.exportaciones.some((e) => e.estado === "completado" && e.actualizado > ultimoPaquete.creado);
 
   return [
-    { id: "importado", titulo: "Video importado", estado: "completo", detalle: "El video está en el proyecto.", opcional: false },
+    { id: "importado", titulo: "Video importado", corto: "Importado", estado: "completo", detalle: "El video está en el proyecto.", opcional: false },
     {
       id: "analisis",
       titulo: "Análisis completado",
+      corto: "Análisis",
       estado: analisis,
       detalle: analisis === "completo" ? "Audio y video analizados." : "Falta el análisis de audio o de video.",
       opcional: false,
@@ -88,6 +91,7 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     {
       id: "candidatos",
       titulo: "Candidatos encontrados",
+      corto: "Candidatos",
       estado: generado ? "completo" : "pendiente",
       detalle: generado ? plural(total, "candidato propuesto", "candidatos propuestos") + "." : "Aún no se generaron candidatos.",
       opcional: false,
@@ -95,6 +99,7 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     {
       id: "revision",
       titulo: "Candidatos revisados",
+      corto: "Revisión",
       estado: estadoRevision,
       detalle: `${plural(aceptados.length, "aceptado", "aceptados")}, ${plural(descartados, "descartado", "descartados")}, ${plural(pendientes, "pendiente", "pendientes")}.`,
       opcional: false,
@@ -102,6 +107,7 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     {
       id: "edicion",
       titulo: "Clips editados",
+      corto: "Edición",
       estado: editados > 0 ? "completo" : "pendiente",
       detalle: `${editados} de ${plural(aceptados.length, "aceptado", "aceptados")} con límites ajustados. Es opcional.`,
       opcional: true,
@@ -109,6 +115,7 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     {
       id: "contenido",
       titulo: "Contenido preparado",
+      corto: "Contenido",
       estado: aceptados.length > 0 && conContenido === aceptados.length ? "completo" : conContenido > 0 ? "en_curso" : "pendiente",
       detalle: `${conContenido} de ${plural(aceptados.length, "aceptado", "aceptados")} con texto.`,
       opcional: false,
@@ -116,6 +123,7 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     {
       id: "exportacion",
       titulo: "Exportación",
+      corto: "Exportación",
       estado:
         aceptados.length > 0 && exportados === aceptados.length
           ? "completo"
@@ -128,6 +136,7 @@ export function calcularFlujo(datos: DatosFlujo): PasoFlujo[] {
     {
       id: "paquete",
       titulo: "Paquete listo para publicar",
+      corto: "Paquete",
       estado: empaquetando ? "en_curso" : ultimoPaquete !== null && !exportacionPosterior ? "completo" : "pendiente",
       detalle: empaquetando
         ? "Generando el ZIP."
