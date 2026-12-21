@@ -24,6 +24,7 @@ export type ContextoRuta = {
 
 const SECCION_VIDEO: Record<string, string> = {
   revision: "Revisión",
+  editor: "Editor",
   exportacion: "Exportación",
 };
 

@@ -1,6 +1,7 @@
 """API de contenido de texto para candidatos aceptados (D-079). Todo bajo /api/v1 y con token de sesión."""
 
 import sqlite3
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
@@ -11,11 +12,18 @@ from app.modules.contenido import service
 router = APIRouter(tags=["contenido"])
 
 
+class TextoPlataforma(BaseModel):
+    titulo: str | None = Field(default=None, max_length=service.LIMITE_TITULO)
+    texto: str | None = Field(default=None, max_length=service.LIMITE_DESCRIPCION)
+    hashtags: list[str] = Field(default_factory=list, max_length=service.MAXIMO_HASHTAGS)
+
+
 class EdicionContenido(BaseModel):
     titulo: str = Field(max_length=service.LIMITE_TITULO)
     descripcion: str | None = Field(default=None, max_length=service.LIMITE_DESCRIPCION)
     copy_social: str | None = Field(default=None, max_length=service.LIMITE_COPY)
     hashtags: list[str] = Field(default_factory=list, max_length=service.MAXIMO_HASHTAGS)
+    plataformas: dict[Literal["tiktok", "youtube_shorts", "instagram_reels"], TextoPlataforma] | None = None
 
 
 @router.get("/candidatos/{candidato_id}/contenido")
@@ -45,5 +53,10 @@ def editar_contenido(
         descripcion=cuerpo.descripcion,
         copy_social=cuerpo.copy_social,
         hashtags=cuerpo.hashtags,
+        plataformas=(
+            {nombre: texto.model_dump() for nombre, texto in cuerpo.plataformas.items()}
+            if cuerpo.plataformas is not None
+            else None
+        ),
     )
     return service.editar(conexion, candidato_id, edicion)

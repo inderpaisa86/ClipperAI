@@ -7,6 +7,8 @@ import {
   generarContenido,
   obtenerContenido,
   type HistorialContenido,
+  type Plataforma,
+  type TextoPlataforma,
   type VersionContenido,
 } from "@/lib/api/contenido";
 
@@ -14,14 +16,27 @@ type Props = {
   candidatoId: number;
   etiqueta: string;
   onCerrar: () => void;
+  /** Se llama después de guardar o regenerar texto, para refrescar el flujo de la pantalla. */
+  alCambiar?: () => void;
 };
+
+type TextoEditable = { titulo: string; texto: string; hashtags: string };
 
 type Formulario = {
   titulo: string;
   descripcion: string;
   copySocial: string;
   hashtags: string;
+  plataformas: Record<Plataforma, TextoEditable>;
+  /** True si se tocó algún campo de plataforma. Solo entonces se envían: si no, se conservan los anteriores. */
+  plataformasEditadas: boolean;
 };
+
+const PLATAFORMAS: { id: Plataforma; nombre: string; conTitulo: boolean; maximoTexto: number; maximoTitulo: number }[] = [
+  { id: "tiktok", nombre: "TikTok", conTitulo: false, maximoTexto: 300, maximoTitulo: 0 },
+  { id: "youtube_shorts", nombre: "YouTube Shorts", conTitulo: true, maximoTexto: 500, maximoTitulo: 100 },
+  { id: "instagram_reels", nombre: "Instagram Reels", conTitulo: false, maximoTexto: 500, maximoTitulo: 0 },
+];
 
 /** Etiqueta visible del origen. Separa el texto generado por señales del escrito a mano. */
 export function etiquetaOrigen(version: VersionContenido): string {
@@ -31,7 +46,19 @@ export function etiquetaOrigen(version: VersionContenido): string {
   return "Sin datos suficientes";
 }
 
-export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
+function aEditable(texto: TextoPlataforma | undefined): TextoEditable {
+  return {
+    titulo: texto?.titulo ?? "",
+    texto: texto?.texto ?? "",
+    hashtags: (texto?.hashtags ?? []).join(" "),
+  };
+}
+
+function separarEtiquetas(valor: string): string[] {
+  return valor.split(/[\s,]+/).filter((h) => h.length > 0);
+}
+
+export function PanelContenido({ candidatoId, etiqueta, onCerrar, alCambiar }: Props) {
   const [historial, setHistorial] = useState<HistorialContenido | null>(null);
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +80,7 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
 
   async function recargar(): Promise<void> {
     setHistorial(await obtenerContenido(candidatoId));
+    alCambiar?.();
   }
 
   async function regenerar() {
@@ -70,12 +98,31 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
 
   function abrirEdicion() {
     const base = historial?.vigente;
+    const textos = historial?.plataformas?.textos;
     setFormulario({
       titulo: base?.titulo ?? "",
       descripcion: base?.descripcion ?? "",
       copySocial: base?.copy_social ?? "",
       hashtags: (base?.hashtags ?? []).join(" "),
+      plataformas: {
+        tiktok: aEditable(textos?.tiktok),
+        youtube_shorts: aEditable(textos?.youtube_shorts),
+        instagram_reels: aEditable(textos?.instagram_reels),
+      },
+      plataformasEditadas: false,
     });
+  }
+
+  function cambiarPlataforma(id: Plataforma, campo: keyof TextoEditable, valor: string) {
+    setFormulario((actual) =>
+      actual === null
+        ? actual
+        : {
+            ...actual,
+            plataformas: { ...actual.plataformas, [id]: { ...actual.plataformas[id], [campo]: valor } },
+            plataformasEditadas: true,
+          },
+    );
   }
 
   async function guardarEdicion(evento: FormEvent<HTMLFormElement>) {
@@ -88,7 +135,24 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
         titulo: formulario.titulo,
         descripcion: formulario.descripcion.trim() || null,
         copy_social: formulario.copySocial.trim() || null,
-        hashtags: formulario.hashtags.split(/[\s,]+/).filter((h) => h.length > 0),
+        hashtags: separarEtiquetas(formulario.hashtags),
+        ...(formulario.plataformasEditadas
+          ? {
+              plataformas: Object.fromEntries(
+                PLATAFORMAS.map((p) => {
+                  const campos = formulario.plataformas[p.id];
+                  return [
+                    p.id,
+                    {
+                      titulo: p.conTitulo ? campos.titulo.trim() || null : null,
+                      texto: campos.texto.trim() || null,
+                      hashtags: separarEtiquetas(campos.hashtags),
+                    },
+                  ];
+                }),
+              ),
+            }
+          : {}),
       });
       setFormulario(null);
       await recargar();
@@ -100,6 +164,7 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
   }
 
   const vigente = historial?.vigente ?? null;
+  const plataformas = historial?.plataformas ?? null;
 
   return (
     <section className="tarjeta" aria-labelledby={`contenido-${candidatoId}`}>
@@ -133,7 +198,7 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
               </p>
               {historial.desactualizado && (
                 <p className="mensaje-error" role="status">
-                  Los datos medidos de este candidato cambiaron. Regenere el texto para que coincida.
+                  Los datos medidos de este candidato o sus límites cambiaron. Regenere el texto para que coincida.
                 </p>
               )}
               {vigente.avisos.map((aviso) => (
@@ -153,6 +218,32 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
               <dt>Etiquetas</dt>
               <dd>{vigente.hashtags.length > 0 ? vigente.hashtags.join(" ") : "—"}</dd>
             </dl>
+          )}
+
+          {plataformas !== null && formulario === null && (
+            <>
+              <h4>Textos por plataforma</h4>
+              <p className="texto-secundario">
+                {plataformas.derivado
+                  ? "Armados con el texto general, sin añadir información nueva. Edite el clip para escribir un texto propio de cada plataforma."
+                  : "Incluyen textos escritos a mano para alguna plataforma."}
+              </p>
+              <div className="editor-controles">
+                {PLATAFORMAS.map((p) => {
+                  const texto = plataformas.textos[p.id];
+                  return (
+                    <div key={p.id} className="editor-extremo">
+                      <strong>{p.nombre}</strong>
+                      {p.conTitulo && <p>Título: {texto.titulo ?? "—"}</p>}
+                      <p>{p.conTitulo ? "Descripción" : "Texto"}: {texto.texto ?? "—"}</p>
+                      <p className="texto-secundario">
+                        {texto.hashtags.length > 0 ? texto.hashtags.join(" ") : "Sin etiquetas"}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
 
           {formulario !== null && (
@@ -191,6 +282,42 @@ export function PanelContenido({ candidatoId, etiqueta, onCerrar }: Props) {
                   onChange={(e) => setFormulario({ ...formulario, hashtags: e.target.value })}
                 />
               </label>
+              <h4>Textos por plataforma</h4>
+              <p className="texto-secundario">
+                Si no toca estos campos, se conservan los de la versión anterior. Escriba solo lo que el video
+                muestra o dice de forma reconocida.
+              </p>
+              {PLATAFORMAS.map((p) => (
+                <fieldset key={p.id}>
+                  <legend>{p.nombre}</legend>
+                  {p.conTitulo && (
+                    <label>
+                      Título (máximo {p.maximoTitulo})
+                      <input
+                        value={formulario.plataformas[p.id].titulo}
+                        maxLength={p.maximoTitulo}
+                        onChange={(e) => cambiarPlataforma(p.id, "titulo", e.target.value)}
+                      />
+                    </label>
+                  )}
+                  <label>
+                    {p.conTitulo ? "Descripción" : "Texto"} (máximo {p.maximoTexto})
+                    <textarea
+                      value={formulario.plataformas[p.id].texto}
+                      maxLength={p.maximoTexto}
+                      rows={2}
+                      onChange={(e) => cambiarPlataforma(p.id, "texto", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Etiquetas
+                    <input
+                      value={formulario.plataformas[p.id].hashtags}
+                      onChange={(e) => cambiarPlataforma(p.id, "hashtags", e.target.value)}
+                    />
+                  </label>
+                </fieldset>
+              ))}
               <div className="fila-acciones">
                 <button className="boton" type="submit" disabled={ocupado}>
                   Guardar como nueva versión

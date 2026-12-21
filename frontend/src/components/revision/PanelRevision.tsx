@@ -521,6 +521,12 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
                 <button className="boton secundario" type="button" onClick={() => reproducirIntervalo(seleccionado)}>
                   Repetir intervalo <kbd>R</kbd>
                 </button>
+                <Link
+                  className="boton secundario"
+                  href={`/proyectos/${proyectoId}/videos/${videoId}/editor?candidato=${seleccionado.id}`}
+                >
+                  Editar clip
+                </Link>
               </div>
 
               <div className="comentario-revision">

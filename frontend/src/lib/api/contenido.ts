@@ -1,4 +1,20 @@
 import { solicitarApi } from "./cliente";
+import type { LimitesClip } from "./tipos";
+
+export type Plataforma = "tiktok" | "youtube_shorts" | "instagram_reels";
+
+/** Texto de una plataforma. `titulo` solo lo usa YouTube Shorts. */
+export type TextoPlataforma = {
+  titulo: string | null;
+  texto: string | null;
+  hashtags: string[];
+};
+
+export type TextosPorPlataforma = {
+  /** True si salen del texto general y nadie los editó para la plataforma. */
+  derivado: boolean;
+  textos: Record<Plataforma, TextoPlataforma>;
+};
 
 /** Versión de texto de un candidato. Las filas nunca se modifican: una edición crea otra versión. */
 export type VersionContenido = {
@@ -21,12 +37,18 @@ export type VersionContenido = {
   hashtags: string[];
   avisos: string[];
   senales: string[];
+  /** Textos por plataforma escritos a mano en esta versión. Null si no hay. */
+  plataformas: Partial<Record<Plataforma, TextoPlataforma>> | null;
   creado: string;
 };
 
 export type HistorialContenido = {
   candidato_id: number;
   estado_revision: "pendiente" | "aceptado" | "descartado";
+  /** Límites del clip con los que se calculó el contenido (D-095). */
+  limites?: LimitesClip;
+  /** Textos por plataforma de la versión vigente. Null si todavía no hay texto. */
+  plataformas: TextosPorPlataforma | null;
   vigente: VersionContenido | null;
   /** True si los datos medidos cambiaron desde que se generó el texto vigente. */
   desactualizado: boolean;
@@ -38,6 +60,8 @@ export type EdicionContenido = {
   descripcion: string | null;
   copy_social: string | null;
   hashtags: string[];
+  /** Si falta, se conservan los textos por plataforma de la versión anterior. */
+  plataformas?: Partial<Record<Plataforma, TextoPlataforma>>;
 };
 
 export function obtenerContenido(candidatoId: number): Promise<HistorialContenido> {

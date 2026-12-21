@@ -27,6 +27,7 @@ from app.db.conexion import conectar
 from app.db.migraciones import aplicar_migraciones
 from app.jobs.router import router as router_trabajos
 from app.jobs.worker import Worker
+from app.modules.ajustes.router import router as router_ajustes
 from app.modules.analisis import service as analisis
 from app.modules.analisis.router import router as router_analisis
 from app.modules.candidates import service as candidatos
@@ -138,6 +139,7 @@ def crear_aplicacion(configuracion: Configuracion | None = None) -> FastAPI:
     app.include_router(router_trabajos, prefix=PREFIJO_API)
     app.include_router(router_analisis, prefix=PREFIJO_API)
     app.include_router(router_candidatos, prefix=PREFIJO_API)
+    app.include_router(router_ajustes, prefix=PREFIJO_API)
     app.include_router(router_exportacion, prefix=PREFIJO_API)
     app.include_router(router_contenido, prefix=PREFIJO_API)
     app.include_router(router_paquetes, prefix=PREFIJO_API)

@@ -22,6 +22,8 @@ import {
 import { formatearTiempoMs } from "@/components/revision/revision";
 import { PanelContenido } from "@/components/contenido/PanelContenido";
 import { PaquetePublicacion } from "@/components/exportacion/PaquetePublicacion";
+import { FlujoPublicacion } from "@/components/flujo/FlujoPublicacion";
+import { ETIQUETA_ETAPA_CLIP, etapasDeClip } from "@/lib/flujo/estado";
 
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
@@ -164,9 +166,11 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
       </div>
 
       <p className="texto-secundario">
-        Cada clip usa exactamente el inicio y el fin de su candidato aceptado. El video original no se modifica.
+        Cada clip usa los límites vigentes de su candidato aceptado: los originales o los que ajustó en el editor. El video original no se modifica.
         Los archivos se guardan en la carpeta de exportaciones del proyecto.
       </p>
+
+      <FlujoPublicacion videoId={videoId} refresco={exportaciones.filter((e) => e.estado === "completado").length} />
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
       {mensaje !== null && <p className="texto-secundario" role="status">{mensaje}</p>}
@@ -208,6 +212,7 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
                   <th scope="col"><span className="sr-only">Seleccionar</span></th>
                   <th scope="col">Perfil</th>
                   <th scope="col">Intervalo</th>
+                  <th scope="col">Etapas del clip</th>
                   <th scope="col">Puntuación</th>
                   <th scope="col">Exportación ({ETIQUETA_FORMATO[formato]})</th>
                   <th scope="col"><span className="sr-only">Acción</span></th>
@@ -215,7 +220,8 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
               </thead>
               <tbody>
                 {aceptados.map((candidato) => {
-                  const vigente = exportacionVigente(exportaciones, candidato.id, formato);
+                  const vigente = exportacionVigente(exportaciones, candidato.id, formato, candidato.limites);
+                  const etapas = etapasDeClip(candidato, exportaciones);
                   return (
                     <tr key={candidato.id}>
                       <td>
@@ -229,7 +235,14 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
                       </td>
                       <td>{candidato.perfil}</td>
                       <td>
-                        {formatearTiempoMs(candidato.inicio_ms)} – {formatearTiempoMs(candidato.fin_ms)}
+                        {formatearTiempoMs(candidato.limites?.inicio_ms ?? candidato.inicio_ms)} – {formatearTiempoMs(candidato.limites?.fin_ms ?? candidato.fin_ms)}
+                      </td>
+                      <td>
+                        {etapas.map((etapa) => (
+                          <span key={etapa} className={`insignia ${etapa === "exportado" ? "ok" : "neutral"}`}>
+                            {ETIQUETA_ETAPA_CLIP[etapa]}
+                          </span>
+                        ))}
                       </td>
                       <td>{candidato.puntuacion.toFixed(1)}</td>
                       <td>
@@ -256,6 +269,12 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
                             {vigente !== null && (vigente.estado === "fallido" || vigente.estado === "cancelado") ? "Reintentar" : "Exportar"}
                           </button>
                         )}{" "}
+                        <Link
+                          className="boton secundario pequeno"
+                          href={`/proyectos/${proyectoId}/videos/${videoId}/editor?candidato=${candidato.id}`}
+                        >
+                          Editar
+                        </Link>{" "}
                         <button
                           className="boton secundario pequeno"
                           type="button"
@@ -306,7 +325,12 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
             <tbody>
               {exportaciones.map((e) => (
                 <tr key={e.id}>
-                  <td>{nombresCandidato.get(e.candidato_id) ?? `#${e.candidato_id}`}</td>
+                  <td>
+                    {nombresCandidato.get(e.candidato_id) ?? `#${e.candidato_id}`}
+                    <div className="texto-secundario">
+                      {formatearTiempoMs(e.inicio_ms)} a {formatearTiempoMs(e.fin_ms)}
+                    </div>
+                  </td>
                   <td>{ETIQUETA_FORMATO[e.formato]}</td>
                   <td>
                     <span className={`insignia ${claseEstado(e)}`}>{ETIQUETA_ESTADO_EXPORTACION[e.estado]}</span>

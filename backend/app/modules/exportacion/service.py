@@ -13,6 +13,7 @@ from typing import Any
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.core.rutas import RaizDatos
 from app.jobs import service as trabajos
+from app.modules.ajustes import service as ajustes
 from app.modules.candidates import service as candidatos
 from app.modules.exportacion import repository
 from app.modules.exportacion.ffmpeg import FORMATOS
@@ -26,8 +27,34 @@ DIRECTORIO_RAIZ = "exportaciones"
 MAXIMO_LOTE = 50
 
 
-def ruta_relativa(proyecto_id: int, video_id: int, generacion_id: int, candidato_id: int, formato: str) -> str:
-    return f"{DIRECTORIO_RAIZ}/{proyecto_id}/{video_id}/{generacion_id}/{candidato_id}-{formato}.mp4"
+def ruta_relativa(
+    proyecto_id: int,
+    video_id: int,
+    generacion_id: int,
+    candidato_id: int,
+    formato: str,
+    limites_ajustados: tuple[int, int] | None = None,
+) -> str:
+    """Ruta del MP4. Con límites ajustados (D-097) el nombre los incluye y no pisa el archivo de otros límites."""
+    base = f"{DIRECTORIO_RAIZ}/{proyecto_id}/{video_id}/{generacion_id}/{candidato_id}-{formato}"
+    if limites_ajustados is None:
+        return f"{base}.mp4"
+    return f"{base}-{limites_ajustados[0]}-{limites_ajustados[1]}.mp4"
+
+
+def ruta_de_exportacion(conexion: sqlite3.Connection, fila: dict[str, Any]) -> str:
+    """Ruta del MP4 de una exportación. Usa el nombre sin límites si son los originales del candidato."""
+    original = candidatos.detalle_candidato(conexion, int(fila["candidato_id"]))
+    ajustados = None
+    if (int(fila["inicio_ms"]), int(fila["fin_ms"])) != (original["inicio_ms"], original["fin_ms"]):
+        ajustados = (int(fila["inicio_ms"]), int(fila["fin_ms"]))
+    proyecto_id = fila.get("proyecto_id")
+    if proyecto_id is None:
+        proyecto_id = videos.obtener(conexion, int(fila["video_id"])).proyecto_id
+    return ruta_relativa(
+        int(proyecto_id), int(fila["video_id"]), int(fila["generacion_id"]), int(fila["candidato_id"]),
+        str(fila["formato"]), ajustados,
+    )
 
 
 def _respuesta(conexion: sqlite3.Connection, fila: sqlite3.Row, existente: bool | None = None) -> dict[str, Any]:
@@ -62,7 +89,7 @@ def _respuesta(conexion: sqlite3.Connection, fila: sqlite3.Row, existente: bool 
 
 
 def _crear_uno(conexion: sqlite3.Connection, datos: dict[str, Any], formato: str) -> dict[str, Any]:
-    activa = repository.activa_para(conexion, datos["candidato_id"], formato)
+    activa = repository.activa_para(conexion, datos["candidato_id"], formato, datos["inicio_ms"], datos["fin_ms"])
     if activa is not None:
         return _respuesta(conexion, activa, existente=True)
 
@@ -92,13 +119,21 @@ def _crear_uno(conexion: sqlite3.Connection, datos: dict[str, Any], formato: str
         )
     except sqlite3.IntegrityError:
         # Otra petición creó la misma exportación entre la consulta y la inserción.
-        activa = repository.activa_para(conexion, datos["candidato_id"], formato)
+        activa = repository.activa_para(
+            conexion, datos["candidato_id"], formato, datos["inicio_ms"], datos["fin_ms"]
+        )
         if activa is None:
             raise
         return _respuesta(conexion, activa, existente=True)
 
     fila = repository.obtener_por_trabajo(conexion, trabajo_id)
     return _respuesta(conexion, fila, existente=False)
+
+
+def _con_limites_vigentes(conexion: sqlite3.Connection, datos: dict[str, Any]) -> dict[str, Any]:
+    """Sustituye los límites originales por los vigentes (D-095). El candidato no cambia."""
+    limites = ajustes.limites_vigentes(conexion, datos["candidato_id"])
+    return {**datos, "inicio_ms": limites["inicio_ms"], "fin_ms": limites["fin_ms"]}
 
 
 def solicitar(conexion: sqlite3.Connection, candidato_ids: list[int], formato: str) -> list[dict[str, Any]]:
@@ -110,7 +145,7 @@ def solicitar(conexion: sqlite3.Connection, candidato_ids: list[int], formato: s
         raise SolicitudInvalida(f"Indique entre 1 y {MAXIMO_LOTE} candidatos.")
 
     # Todo se valida antes de crear nada: un candidato no aceptado cancela el lote entero.
-    validados = [candidatos.candidato_para_exportacion(conexion, cid) for cid in ids]
+    validados = [_con_limites_vigentes(conexion, candidatos.candidato_para_exportacion(conexion, cid)) for cid in ids]
     return [_crear_uno(conexion, datos, formato) for datos in validados]
 
 

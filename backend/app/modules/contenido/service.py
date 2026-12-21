@@ -14,6 +14,7 @@ from typing import Any
 
 from app.core.errores import Conflicto, SolicitudInvalida
 from app.db.conexion import transaccion_inmediata
+from app.modules.ajustes import service as ajustes
 from app.modules.candidates import service as candidatos
 from app.modules.contenido import generadores, repository
 from app.modules.contenido.generadores import (
@@ -43,6 +44,77 @@ class EdicionTexto:
     descripcion: str | None
     copy_social: str | None
     hashtags: list[str]
+    # Textos por plataforma (D-098). None conserva los de la versión anterior.
+    plataformas: dict[str, dict[str, Any]] | None = None
+
+
+PLATAFORMAS = ("tiktok", "youtube_shorts", "instagram_reels")
+# Límites de ClipperAI para cada texto, pensados para que el texto se lea completo. No son los de la plataforma.
+LIMITES_PLATAFORMA = {
+    "tiktok": {"titulo": 0, "texto": 300, "hashtags": 5},
+    "youtube_shorts": {"titulo": 100, "texto": 500, "hashtags": 3},
+    "instagram_reels": {"titulo": 0, "texto": 500, "hashtags": 10},
+}
+
+
+def _datos_con_limites_vigentes(conexion: sqlite3.Connection, datos: dict[str, Any]) -> dict[str, Any]:
+    """El texto describe el intervalo vigente (D-095): sustituye los límites originales por los ajustados."""
+    limites = ajustes.limites_vigentes(conexion, datos["id"])
+    return {**datos, "inicio_ms": limites["inicio_ms"], "fin_ms": limites["fin_ms"]}
+
+
+def _recortar(texto: str | None, maximo: int) -> str | None:
+    """Corta en el último espacio que cabe. No añade puntos suspensivos ni cambia palabras."""
+    if not texto or maximo <= 0:
+        return None
+    limpio = texto.strip()
+    if len(limpio) <= maximo:
+        return limpio or None
+    corte = limpio.rfind(" ", 0, maximo + 1)
+    return limpio[: corte if corte > 0 else maximo].rstrip(" ,.;:") or None
+
+
+def textos_derivados(vigente: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Texto por plataforma armado solo con el texto vigente: no se añade ninguna información nueva."""
+    titulo, descripcion = vigente["titulo"], vigente["descripcion"]
+    copy, etiquetas = vigente["copy_social"], list(vigente["hashtags"])
+    lim = LIMITES_PLATAFORMA
+    return {
+        "tiktok": {
+            "titulo": None,
+            "texto": _recortar(copy or titulo, lim["tiktok"]["texto"]),
+            "hashtags": etiquetas[: lim["tiktok"]["hashtags"]],
+        },
+        "youtube_shorts": {
+            "titulo": _recortar(titulo, lim["youtube_shorts"]["titulo"]),
+            "texto": _recortar(descripcion or copy, lim["youtube_shorts"]["texto"]),
+            "hashtags": etiquetas[: lim["youtube_shorts"]["hashtags"]],
+        },
+        "instagram_reels": {
+            "titulo": None,
+            "texto": _recortar(copy or descripcion or titulo, lim["instagram_reels"]["texto"]),
+            "hashtags": etiquetas[: lim["instagram_reels"]["hashtags"]],
+        },
+    }
+
+
+def _validar_plataformas(plataformas: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    limpias: dict[str, dict[str, Any]] = {}
+    for nombre, valor in plataformas.items():
+        if nombre not in PLATAFORMAS:
+            raise SolicitudInvalida(f"La plataforma {nombre!r} no existe.")
+        lim = LIMITES_PLATAFORMA[nombre]
+        if lim["titulo"] == 0 and (valor.get("titulo") or "").strip():
+            raise SolicitudInvalida(f"{nombre} no usa título propio.")
+        titulo = _opcional(valor.get("titulo"), lim["titulo"], "El título de la plataforma")
+        texto = _opcional(valor.get("texto"), lim["texto"], "El texto de la plataforma")
+        etiquetas = _hashtags(list(valor.get("hashtags") or []))
+        if len(etiquetas) > lim["hashtags"]:
+            raise SolicitudInvalida(f"{nombre} admite como máximo {lim['hashtags']} etiquetas.")
+        if titulo is None and texto is None and not etiquetas:
+            continue  # Una plataforma vacía no es un texto: se vuelve a derivar del texto general.
+        limpias[nombre] = {"titulo": titulo, "texto": texto, "hashtags": list(etiquetas)}
+    return limpias
 
 
 def _transcripcion_del_clip(conexion: sqlite3.Connection, datos: dict[str, Any]) -> TranscripcionClip | None:
@@ -90,7 +162,7 @@ def _digest(contexto: ContextoClip, perfil_version: str) -> str:
 
 
 def _candidato_aceptado(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
-    datos = candidatos.detalle_candidato(conexion, candidato_id)
+    datos = _datos_con_limites_vigentes(conexion, candidatos.detalle_candidato(conexion, candidato_id))
     if datos["origen"] != "propuesto":
         raise Conflicto("Solo los candidatos propuestos tienen contenido.")
     if datos["estado_revision"] != "aceptado":
@@ -101,6 +173,7 @@ def _candidato_aceptado(conexion: sqlite3.Connection, candidato_id: int) -> dict
 def _fila_a_dict(fila: sqlite3.Row) -> dict[str, Any]:
     metadatos = json.loads(fila["metadatos_json"])
     return {
+        "plataformas": metadatos.get("plataformas"),
         "id": fila["id"],
         "candidato_id": fila["candidato_id"],
         "numero": fila["numero"],
@@ -138,6 +211,7 @@ def _insertar(
     avisos: tuple[str, ...],
     senales: tuple[str, ...],
     digest: str,
+    plataformas: dict[str, dict[str, Any]] | None = None,
 ) -> int:
     return repository.insertar(
         conexion,
@@ -156,7 +230,10 @@ def _insertar(
             "descripcion": descripcion,
             "copy_social": copy_social,
             "hashtags_json": canonico(list(hashtags)),
-            "metadatos_json": canonico({"avisos": list(avisos), "senales": list(senales)}),
+            "metadatos_json": canonico(
+                {"avisos": list(avisos), "senales": list(senales)}
+                | ({"plataformas": plataformas} if plataformas else {})
+            ),
             "entradas_digest": digest,
         },
     )
@@ -164,19 +241,33 @@ def _insertar(
 
 def historial(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
     """Versiones de un candidato, la vigente y si esa versión sigue describiendo los datos actuales."""
-    datos = candidatos.detalle_candidato(conexion, candidato_id)
+    datos = _datos_con_limites_vigentes(conexion, candidatos.detalle_candidato(conexion, candidato_id))
     filas = repository.listar(conexion, candidato_id)
     desactualizado = bool(filas) and filas[0]["entradas_digest"] != _digest(
         _contexto(conexion, datos), datos["perfil_version"]
     )
     versiones = [_fila_a_dict(fila) for fila in filas]
+    vigente = versiones[0] if versiones else None
     return {
         "candidato_id": candidato_id,
         "estado_revision": datos["estado_revision"],
-        "vigente": versiones[0] if versiones else None,
+        "limites": ajustes.limites_vigentes(conexion, candidato_id),
+        "plataformas": _plataformas_de(vigente),
+        "vigente": vigente,
         "desactualizado": desactualizado,
         "versiones": versiones,
     }
+
+
+def _plataformas_de(vigente: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Textos por plataforma de la versión vigente: los guardados o, si no hay, los derivados de su texto."""
+    if vigente is None or vigente["titulo"] is None:
+        return None
+    if vigente["plataformas"]:
+        guardados = vigente["plataformas"]
+        base = textos_derivados(vigente)
+        return {"derivado": False, "textos": {n: guardados.get(n) or base[n] for n in PLATAFORMAS}}
+    return {"derivado": True, "textos": textos_derivados(vigente)}
 
 
 def generar(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
@@ -243,6 +334,11 @@ def editar(conexion: sqlite3.Connection, candidato_id: int, edicion: EdicionText
         datos = _candidato_aceptado(conexion, candidato_id)
         anterior = repository.listar(conexion, candidato_id)
         base = anterior[0] if anterior else None
+        plataformas = (
+            _validar_plataformas(edicion.plataformas)
+            if edicion.plataformas is not None
+            else (json.loads(base["metadatos_json"]).get("plataformas") if base is not None else None)
+        )
         senales = tuple(json.loads(base["metadatos_json"])["senales"]) if base is not None else ()
         digest = (
             base["entradas_digest"]
@@ -264,6 +360,7 @@ def editar(conexion: sqlite3.Connection, candidato_id: int, edicion: EdicionText
             avisos=(AVISO_EDITADO_A_MANO,),
             senales=senales,
             digest=digest,
+            plataformas=plataformas,
         )
     return _fila_a_dict(repository.obtener(conexion, fila_id))
 
@@ -276,7 +373,10 @@ def estado_de_candidatos(
     `transcripcion.texto_suficiente` aplica el mismo umbral que el generador (MINIMO_PALABRAS_TEXTO), así que la
     interfaz no tiene que recalcularlo.
     """
-    intervalos = [(c["inicio_ms"], c["fin_ms"]) for c in candidatos_lista]
+    intervalos = [
+        ((c["limites"]["inicio_ms"], c["limites"]["fin_ms"]) if "limites" in c else (c["inicio_ms"], c["fin_ms"]))
+        for c in candidatos_lista
+    ]
     estados = transcripciones.estado_de_intervalos(conexion, video_id, intervalos)
     fuentes = repository.fuentes_vigentes(conexion, [c["id"] for c in candidatos_lista])
     for candidato, estado in zip(candidatos_lista, estados):

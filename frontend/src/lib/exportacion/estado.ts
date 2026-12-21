@@ -22,13 +22,30 @@ export function exportacionVigente(
   exportaciones: readonly Exportacion[],
   candidatoId: number,
   formato: FormatoExportacion,
+  limites?: { inicio_ms: number; fin_ms: number },
 ): Exportacion | null {
   let mejor: Exportacion | null = null;
   for (const exportacion of exportaciones) {
     if (exportacion.candidato_id !== candidatoId || exportacion.formato !== formato) continue;
+    // Con límites, solo cuentan las exportaciones hechas con esos mismos límites (D-097).
+    if (limites !== undefined && (exportacion.inicio_ms !== limites.inicio_ms || exportacion.fin_ms !== limites.fin_ms)) continue;
     if (mejor === null || exportacion.id > mejor.id) mejor = exportacion;
   }
   return mejor;
+}
+
+/** Hay una exportación completada del candidato con esos límites, en cualquier formato. */
+export function exportacionCompletada(
+  exportacion: Exportacion,
+  candidatoId: number,
+  limites: { inicio_ms: number; fin_ms: number },
+): boolean {
+  return (
+    exportacion.candidato_id === candidatoId &&
+    exportacion.estado === "completado" &&
+    exportacion.inicio_ms === limites.inicio_ms &&
+    exportacion.fin_ms === limites.fin_ms
+  );
 }
 
 /** Hay alguna exportación sin terminar: la lista debe seguir consultándose. */

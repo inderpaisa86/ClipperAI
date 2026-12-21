@@ -79,6 +79,18 @@ export type Generacion = {
 
 export type NivelCandidato = "alta" | "media" | "baja";
 
+/** Límites vigentes de un clip y los originales del candidato (D-095). Los originales nunca cambian. */
+export type LimitesClip = {
+  inicio_ms: number;
+  fin_ms: number;
+  duracion_ms: number;
+  /** True si los límites vigentes difieren de los originales. */
+  editado: boolean;
+  /** Número del ajuste vigente. 0 si nunca se ajustó. */
+  numero: number;
+  original: { inicio_ms: number; fin_ms: number; duracion_ms: number };
+};
+
 /** Candidato propuesto de una generación. Los rechazos no se revisan y el listado de revisión no los pide. */
 export type Candidato = {
   id: number;
@@ -101,6 +113,8 @@ export type Candidato = {
   /** Opcionales: respuestas del backend anteriores a D-088 no los incluyen. */
   transcripcion?: EstadoTranscripcionCandidato;
   contenido_fuente?: FuenteContenido | null;
+  /** Límites vigentes. Opcional: respuestas anteriores a D-095 no lo incluyen. */
+  limites?: LimitesClip;
 };
 
 export type CoberturaTranscripcion = "completa" | "parcial";

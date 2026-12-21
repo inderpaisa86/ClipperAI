@@ -1948,3 +1948,155 @@ kbd {
   gap: 0.6rem;
   margin: 1rem 0 0.5rem;
 }
+
+/* Editor de clips (D-099): reproductor, línea de tiempo sencilla y controles de precisión. */
+.editor-rejilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.editor-reproductor {
+  width: 100%;
+  max-height: 62vh;
+  background: #000;
+  border-radius: 10px;
+  border: 1px solid var(--borde);
+}
+
+.editor-pista {
+  position: relative;
+  height: 56px;
+  margin: 0.9rem 0.6rem 0.4rem;
+  background: var(--superficie-elevada);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.editor-pista-original,
+.editor-pista-nucleo,
+.editor-pista-seleccion {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.editor-pista-original {
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px);
+}
+
+.editor-pista-nucleo {
+  background: rgba(56, 189, 248, 0.22);
+  border-left: 1px dashed var(--cian);
+  border-right: 1px dashed var(--cian);
+}
+
+.editor-pista-seleccion {
+  background: var(--acento-suave);
+  border-top: 3px solid var(--acento);
+  border-bottom: 3px solid var(--acento);
+}
+
+.editor-asa {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 14px;
+  margin-left: -7px;
+  border-radius: 5px;
+  background: var(--acento);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.editor-asa:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: 2px;
+}
+
+.editor-cabezal {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--texto);
+  pointer-events: none;
+}
+
+.editor-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  font-size: 0.8rem;
+  color: var(--texto-secundario);
+}
+
+.editor-controles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.editor-extremo {
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  background: var(--superficie);
+}
+
+.editor-tiempo {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.editor-pasos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.editor-sugerencia {
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  margin: 0.5rem 0;
+}
+
+.flujo-pasos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0;
+}
+
+.flujo-paso {
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+  background: var(--superficie);
+  font-size: 0.85rem;
+}
+
+.flujo-paso[data-estado="completo"] {
+  border-color: var(--ok);
+}
+
+.flujo-paso[data-estado="en_curso"] {
+  border-color: var(--aviso);
+}
+
+.flujo-paso[data-estado="pendiente"] {
+  opacity: 0.8;
+}
+
+.flujo-paso strong {
+  display: block;
+}

@@ -19,6 +19,7 @@ from typing import Any
 from app.core.errores import Conflicto, NoEncontrado, SolicitudInvalida
 from app.core.rutas import RaizDatos
 from app.jobs import service as trabajos
+from app.modules.ajustes import service as ajustes
 from app.modules.candidates import service as candidatos
 from app.modules.contenido import service as contenido
 from app.modules.exportacion import service as exportaciones
@@ -139,11 +140,11 @@ def planificar(
     plan = Plan(proyecto=proyecto.nombre, video=video.nombre)
 
     filas = exportaciones.listar_de_video(conexion, video_id)
-    completadas: dict[tuple[int, str], dict[str, Any]] = {}
-    pendientes: dict[tuple[int, str], str] = {}
+    completadas: dict[tuple[int, str, int, int], dict[str, Any]] = {}
+    pendientes: dict[tuple[int, str, int, int], str] = {}
     exportados: set[int] = set()
     for fila in filas:  # Del más reciente al más antiguo.
-        clave = (fila["candidato_id"], fila["formato"])
+        clave = (fila["candidato_id"], fila["formato"], fila["inicio_ms"], fila["fin_ms"])
         exportados.add(fila["candidato_id"])
         if fila["archivo_disponible"]:
             completadas.setdefault(clave, fila)
@@ -159,21 +160,23 @@ def planificar(
             plan.omitidos.append(Omitido("No exportado en este video.", candidato_id, None, None))
             continue
         detalle = candidatos.detalle_candidato(conexion, candidato_id)
+        # Los clips se empaquetan con sus límites vigentes (D-095): una exportación de otros límites no entra.
+        limites = ajustes.limites_vigentes(conexion, candidato_id)
+        detalle = {**detalle, "inicio_ms": limites["inicio_ms"], "fin_ms": limites["fin_ms"]}
         if detalle["estado_revision"] != "aceptado":
             motivo = "Candidato descartado." if detalle["estado_revision"] == "descartado" else "Candidato sin aceptar."
             plan.omitidos.append(Omitido(motivo, candidato_id, detalle["inicio_ms"], None, en_indice=False))
             continue
         formatos: list[FormatoIncluido] = []
         for formato in FORMATOS:
-            fila = completadas.get((candidato_id, formato))
+            clave = (candidato_id, formato, detalle["inicio_ms"], detalle["fin_ms"])
+            fila = completadas.get(clave)
             if fila is None:
-                motivo = pendientes.get((candidato_id, formato))
+                motivo = pendientes.get(clave)
                 if motivo is not None:
                     plan.omitidos.append(Omitido(motivo, candidato_id, detalle["inicio_ms"], formato))
                 continue
-            relativo = exportaciones.ruta_relativa(
-                fila["proyecto_id"], video_id, fila["generacion_id"], candidato_id, formato
-            )
+            relativo = exportaciones.ruta_de_exportacion(conexion, fila)
             ruta = raiz.resolver(relativo)
             if not ruta.is_file() or ruta.stat().st_size != fila["archivo_bytes"]:
                 plan.omitidos.append(
@@ -190,6 +193,10 @@ def planificar(
             )
         if not formatos:
             if not any(o.candidato_id == candidato_id for o in plan.omitidos):
+                if any(clave[0] == candidato_id for clave in completadas):
+                    motivo_limites = "Solo hay exportaciones de otros límites. Exporte de nuevo con los límites actuales."
+                    plan.omitidos.append(Omitido(motivo_limites, candidato_id, detalle["inicio_ms"], None))
+                    continue
                 plan.omitidos.append(Omitido("Sin exportación completada.", candidato_id, detalle["inicio_ms"], None))
             continue
         historial = contenido.historial(conexion, candidato_id)

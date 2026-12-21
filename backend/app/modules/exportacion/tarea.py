@@ -54,9 +54,7 @@ def exportar(payload: dict[str, Any], ctx: "ContextoTrabajo") -> None:
     datos_video = videos.obtener(conexion, video_id)
     origen = videos.ruta_para_analisis(conexion, video_id)
     proyecto_id = datos_video.proyecto_id
-    relativo = service.ruta_relativa(
-        proyecto_id, video_id, int(fila["generacion_id"]), int(fila["candidato_id"]), formato
-    )
+    relativo = service.ruta_de_exportacion(conexion, {**dict(fila), "proyecto_id": proyecto_id})
     raiz = RaizDatos(ctx.ruta_db.parent)
     destino = raiz.resolver(relativo)
     destino.parent.mkdir(parents=True, exist_ok=True)

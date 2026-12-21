@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.core.rutas import RaizDatos
 from app.db.conexion import obtener_conexion
+from app.modules.ajustes import service as ajustes
 from app.modules.candidates import repository as repositorio_candidatos
 from app.modules.candidates import revision, service
 from app.modules.contenido import service as contenido
@@ -91,6 +92,7 @@ def listar_candidatos(
 ):
     lista = service.candidatos(conexion, generacion_id, origen)
     generacion = repositorio_candidatos.obtener_generacion(conexion, generacion_id)
+    ajustes.anotar(conexion, lista)
     return contenido.estado_de_candidatos(conexion, generacion["video_id"], lista)
 
 

@@ -30,13 +30,15 @@ def obtener_por_trabajo(conexion: sqlite3.Connection, trabajo_id: int) -> sqlite
     ).fetchone()
 
 
-def activa_para(conexion: sqlite3.Connection, candidato_id: int, formato: str) -> sqlite3.Row | None:
-    """La exportación en cola, en curso o completada del candidato y formato, si existe."""
+def activa_para(
+    conexion: sqlite3.Connection, candidato_id: int, formato: str, inicio_ms: int, fin_ms: int
+) -> sqlite3.Row | None:
+    """La exportación en cola, en curso o completada del candidato, formato y límites, si existe."""
     marcadores = ", ".join("?" for _ in ESTADOS_ACTIVOS)
     return conexion.execute(
         f"SELECT {COLUMNAS} FROM exportaciones WHERE candidato_id = ? AND formato = ? "
-        f"AND estado IN ({marcadores}) ORDER BY id DESC LIMIT 1",
-        (candidato_id, formato, *ESTADOS_ACTIVOS),
+        f"AND inicio_ms = ? AND fin_ms = ? AND estado IN ({marcadores}) ORDER BY id DESC LIMIT 1",
+        (candidato_id, formato, inicio_ms, fin_ms, *ESTADOS_ACTIVOS),
     ).fetchone()
 
 

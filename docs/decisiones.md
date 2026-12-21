@@ -1492,3 +1492,56 @@ La misma migración añade `agregacion_json` a `generaciones` y `nucleo_inicio_m
 - Edición manual e historial inmutable sin cambios. La huella de las entradas (`entradas_digest`) no cambia para clips sin medidas, así que las versiones ya guardadas no figuran como desactualizadas.
 **Criterios provisionales.** Los tres umbrales salen de 7 ventanas de un solo video (Warzone, `base` y `small`). Con ellos, `base` conserva 6 de 26 segmentos de esas ventanas, y ninguno de los de las ventanas que a simple vista eran ilegibles, aunque algunos de la ventana 37 siguen siendo dudosos. `small` conserva 15 de 29. No son definitivos: se revisarán con las medidas guardadas de al menos 2 o 3 videos más y con el criterio del usuario. Los valores están en constantes de `generadores.py` (`AVG_LOGPROB_MINIMO`, `NO_SPEECH_MAXIMO`, `PROBABILIDAD_PALABRAS_MINIMA`).
 **Consecuencias.** Las transcripciones existentes dan títulos neutros hasta que se vuelvan a transcribir. `compression_ratio` y la probabilidad del idioma por ventana no se guardan. El scoring y los perfiles no cambian.
+
+
+## D-095. Ajustes de los límites de un clip (migración 0014)
+**Fecha:** 2026-12-21.
+**Estado:** Implementada. Pruebas de backend verificadas y flujo comprobado con candidatos reales de Warzone2 a través del proxy. Las pantallas no se vieron en un navegador.
+**Problema.** Los clips se exportaban siempre con el inicio y el fin del candidato, y `candidatos` es inmutable. No había forma de corregir un fragmento sin herramientas externas.
+**Decisión.**
+- Migración `0014_ajustes_clip.sql`: tabla `ajustes_clip` (solo inserciones). Cada fila guarda `numero`, `origen` (`manual`, `sugerencia` o `restaurado`), `inicio_ms`, `fin_ms` y un `detalle` opcional. Un trigger impide modificar filas y otro impide límites que sobrepasen la duración conocida del video. Las filas solo desaparecen en cascada al borrar su candidato.
+- El ajuste vigente es el de mayor `numero`. Restaurar inserta una fila `restaurado` con los límites originales, que siguen en `candidatos` sin cambios. Guardar los mismos límites vigentes, o restaurar cuando ya son los originales, no añade filas.
+- Reglas del servicio: solo candidatos propuestos; el inicio debe ser anterior al final; duración de 1 s a 10 min; el final no supera la duración del video más 1 s. `numero_esperado` evita pisar un ajuste hecho desde otra pestaña (409).
+- `GET /candidatos/{id}/ajuste` devuelve límites originales, vigentes y el historial. `POST /candidatos/{id}/ajustes` guarda. `POST /candidatos/{id}/ajustes/restaurar` restaura. La lista de candidatos añade `limites` a cada uno. Los campos `inicio_ms` y `fin_ms` del candidato no cambian, así que los contratos existentes se mantienen.
+- El video original nunca se modifica: los límites solo indican qué intervalo se exporta.
+**Consecuencias.** Las pruebas que comprobaban la versión 13 del esquema pasaron a 14. El scoring, los perfiles y los detectores no cambian.
+
+## D-096. Sugerencias de recorte calculadas con las señales guardadas
+**Fecha:** 2026-12-21.
+**Estado:** Implementada. Umbrales **provisionales**, calibrados con un solo video (Warzone2).
+**Decisión.**
+- `GET /candidatos/{id}/sugerencias-recorte` calcula al consultar, sin guardar nada, con las señales de `brillo`, `movimiento`, `cambio_escena` y `silencio`. Cada sugerencia mueve un solo extremo, cita la medida que la motiva y dice cuánto recorta. Tipos: pantalla negra (brillo menor que 0,08 durante 2 s o más), tramo casi estático (movimiento menor que 0,06 durante 4 s o más, con 1 s de margen), transición (cambio de escena en los primeros o últimos 12 s con poco movimiento al otro lado) y silencio (3 s o más con 0,5 s de margen). Si dos cortes del mismo lado caen a menos de 1,5 s, queda el de mayor prioridad en ese orden.
+- Zona protegida: los segundos que puntúan el evento con 1 s de margen. Ninguna sugerencia entra en ella ni deja el clip por debajo de 1 s. Si el corte entra en el núcleo del evento (más amplio), la sugerencia lo avisa con `entra_en_nucleo`.
+- "Casi estático" mide movimiento. No identifica un menú: la detección por el minimapa del HUD **no se integró**, porque exige analizar fotogramas y las señales guardadas no la permiten de forma fiable. La respuesta lo declara en `limitaciones`.
+- No descarta candidatos, no toca el scoring ni los perfiles y no cambia los detectores.
+**Evidencia (copia aislada de Warzone2, 30 candidatos propuestos).** 4 candidatos reciben sugerencias y 26 no. En ejemplos que el diagnóstico visual ya había señalado, el menú inicial del candidato 45 se detecta (movimiento entre 0 y 0,055 durante 9 s y silencio). El final con pantalla de resultados del 42 y el desvanecido del 41 no se detectan, porque las señales no los distinguen.
+**Limitaciones.** Los umbrales salen de un video. No se midió la tasa de aciertos. Las sugerencias son un apoyo que la persona revisa y aplica.
+
+## D-097. Exportación y paquete con los límites vigentes
+**Fecha:** 2026-12-21.
+**Estado:** Implementada y probada con FFmpeg real (sintético) y con exportaciones reales de Warzone2.
+**Decisión.**
+- La exportación toma los límites vigentes (D-095) y los guarda en su fila, como antes. El índice único `idx_exportaciones_activa` se recreó con `inicio_ms` y `fin_ms`: pedir lo mismo con los mismos límites devuelve la exportación existente; otros límites generan una nueva. Las exportaciones anteriores, sus filas y sus archivos se conservan.
+- El archivo con límites ajustados se llama `{candidato}-{formato}-{inicio_ms}-{fin_ms}.mp4`, así no pisa el de otros límites. Con los límites originales conserva el nombre de siempre. `exportacion.service.ruta_de_exportacion` es la única función que lo decide.
+- El paquete ZIP elige, para cada clip, la exportación completada con los límites vigentes. Si solo hay exportaciones de otros límites, el clip se omite con ese motivo. Los subtítulos y el texto se calculan con el intervalo vigente, y los SRT empiezan en cero respecto al nuevo inicio.
+- Restaurar los límites originales vuelve a usar la exportación original ya hecha, si existe.
+**Limitaciones.** Para exportar con límites nuevos hay que pedir la exportación de nuevo: el sistema no la lanza solo.
+
+## D-098. Textos por plataforma dentro de `contenidos_clip`
+**Fecha:** 2026-12-21.
+**Estado:** Implementada. Sin migración.
+**Decisión.**
+- Los textos de TikTok, YouTube Shorts e Instagram Reels viven en `metadatos_json` de cada versión de `contenidos_clip` (clave `plataformas`). Las versiones siguen siendo inmutables y la edición añade una versión nueva. Una edición sin `plataformas` conserva las de la versión anterior.
+- Si nadie escribió un texto propio, se derivan del texto general vigente sin añadir información (se recorta en palabra completa). Límites de ClipperAI: TikTok 300 caracteres y 5 etiquetas; Shorts 100 de título, 500 de descripción y 3 etiquetas; Reels 500 y 10 etiquetas. No son los límites de las plataformas.
+- El contenido describe el intervalo vigente. Ajustar los límites cambia la huella de las entradas, así que el texto guardado figura como desactualizado, igual que con los demás datos medidos.
+- No se añadió una nueva fuente de texto: el texto generado sigue obedeciendo los criterios de confianza de D-094.
+**Limitaciones.** Los subtítulos no se editan a mano en esta versión.
+
+## D-099. Editor de clips y flujo de ocho pasos
+**Fecha:** 2026-12-21.
+**Estado:** Implementada. `tsc`, ESLint y `next build` sin errores. **No se abrió en un navegador:** reproducción, arrastre y vista previa no están verificados visualmente.
+**Decisión.**
+- Ruta `proyectos/[id]/videos/[videoId]/editor?candidato=ID`, accesible desde Revisión y Exportación. Usa el reproductor `<video>` nativo con `/videos/{id}/stream`, una línea de tiempo con dos asas (arrastre, teclado ±0,1 s y ±1 s con Mayús), botones de ±0,1 s y ±1 s, marcar el extremo en la posición actual, vista previa del fragmento que pausa en el final, guardar, descartar cambios, restaurar y historial. Las sugerencias se aplican al borrador y solo se guardan al pulsar Guardar.
+- Cuatro rutas nuevas en la lista blanca del proxy (`ajuste`, `ajustes`, `ajustes/restaurar`, `sugerencias-recorte`). El proxy sigue sin admitir PUT ni PATCH.
+- `FlujoPublicacion` muestra ocho pasos calculados solo con datos del backend: importado, análisis, candidatos, revisados, editados (opcional), contenido, exportación y paquete. Cada clip aceptado muestra las etapas que alcanzó. El estado "paquete listo" avisa si hay exportaciones más recientes que el último ZIP.
+- Sin dependencias nuevas.
