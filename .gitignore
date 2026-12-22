@@ -17,3 +17,4 @@ node_modules/
 
 # Archivos temporales de escritura atómica
 *.tmp
+validaciones/**/*.zip
