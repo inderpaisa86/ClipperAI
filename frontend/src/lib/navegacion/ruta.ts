@@ -37,6 +37,9 @@ export function interpretarRuta(ruta: string | null): ContextoRuta {
   if (segmentos.length === 0) {
     return { ...vacio, migas: [{ etiqueta: "Inicio", href: null }] };
   }
+  if (segmentos[0] === "biblioteca") {
+    return { ...vacio, migas: [{ etiqueta: "Inicio", href: "/" }, { etiqueta: "Biblioteca de clips", href: null }] };
+  }
   if (segmentos[0] !== "proyectos") {
     return vacio;
   }

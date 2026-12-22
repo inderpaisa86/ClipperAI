@@ -15,6 +15,7 @@ from app.core.errores import NoEncontrado
 from app.modules.ajustes import service as ajustes
 from app.modules.analisis import service as analisis
 from app.modules.candidates import service as candidatos
+from app.modules.contexto_visual import service as contexto_visual
 
 UMBRAL_NEGRO = 0.08
 DURACION_MINIMA_NEGRO_MS = 2_000
@@ -299,6 +300,24 @@ def sugerir(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
         sugerencia["entra_en_nucleo"] = (
             sugerencia["inicio_ms"] > datos["nucleo_inicio_ms"] or sugerencia["fin_ms"] < datos["nucleo_fin_ms"]
         )
+    # Contexto visual (D-103): si el video está analizado, sus sugerencias van primero y sustituyen la limitación de
+    # menús. Una sugerencia por señales que corta casi en el mismo punto y lado que una de contexto se omite.
+    limitaciones = list(LIMITACIONES)
+    relacion = contexto_visual.resumen_de_clips(conexion, video_id, [{**datos, "limites": limites}])
+    if relacion is not None:
+        de_contexto = relacion[candidato_id]["sugerencias"]
+        lista = de_contexto + [
+            s for s in lista
+            if not any(
+                c["lado"] == s["lado"]
+                and abs((c["inicio_ms"] if c["lado"] == "inicio" else c["fin_ms"]) - (s["inicio_ms"] if s["lado"] == "inicio" else s["fin_ms"]))
+                < SEPARACION_MINIMA_ENTRE_SUGERENCIAS_MS
+                for c in de_contexto
+            )
+        ]
+        limitaciones = [l for l in limitaciones if l["id"] != "menus_por_minimapa"] + [
+            {"id": "contexto_visual", "motivo": m} for m in relacion[candidato_id]["sin_sugerencia"]
+        ]
     return {
         "candidato_id": candidato_id,
         "inicio_ms": inicio_ms,
@@ -306,6 +325,7 @@ def sugerir(conexion: sqlite3.Connection, candidato_id: int) -> dict[str, Any]:
         "zona_protegida": {"inicio_ms": protegido_inicio, "fin_ms": protegido_fin},
         "nucleo": {"inicio_ms": datos["nucleo_inicio_ms"], "fin_ms": datos["nucleo_fin_ms"]},
         "sugerencias": lista,
-        "limitaciones": list(LIMITACIONES),
+        "limitaciones": limitaciones,
+        "contexto_visual_disponible": relacion is not None,
         "senales_de_video_disponibles": bool(brillo or movimiento),
     }

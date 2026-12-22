@@ -8,6 +8,7 @@ import { interpretarRuta } from "@/lib/navegacion/ruta";
 
 import {
   IconoAnalisis,
+  IconoBiblioteca,
   IconoChevron,
   IconoCerrar,
   IconoExportacion,
@@ -35,6 +36,7 @@ const SECCIONES: readonly Seccion[] = [
     enlaces: [
       { etiqueta: "Inicio", href: "/", icono: IconoInicio },
       { etiqueta: "Proyectos", href: "/proyectos", icono: IconoProyectos },
+      { etiqueta: "Biblioteca", href: "/biblioteca", icono: IconoBiblioteca },
     ],
   },
   {

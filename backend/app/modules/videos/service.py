@@ -8,6 +8,7 @@ from app.core.rutas import RaizDatos
 from app.db.conexion import transaccion_inmediata
 from app.modules.analisis import service as analisis
 from app.modules.candidates import service as candidatos
+from app.modules.contexto_visual import service as contexto_visual
 from app.modules.exportacion import service as exportaciones
 from app.modules.paquetes import service as paquetes
 from app.modules.projects import service as proyectos
@@ -216,6 +217,7 @@ def eliminar(conexion: sqlite3.Connection, raiz: RaizDatos, video_id: int) -> No
         clips = exportaciones.preparar_eliminacion(conexion, video_id)
         zips = paquetes.preparar_eliminacion(conexion, video_id)
         srts = transcripciones.preparar_eliminacion(conexion, video_id)
+        contexto_visual.preparar_eliminacion(conexion, video_id)
         repository.eliminar(conexion, video_id)
     analisis.borrar_archivos_derivados(raiz, video_id)
     candidatos.borrar_archivos_derivados(raiz, video_id)

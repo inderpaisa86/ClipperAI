@@ -261,7 +261,7 @@ def planificar(
     return plan
 
 
-def _estado_exportacion(
+def estado_exportacion(
     conexion: sqlite3.Connection, raiz: RaizDatos, filas: list[dict[str, Any]], formato: str, inicio_ms: int, fin_ms: int
 ) -> dict[str, Any]:
     """Estado real de la exportación de un formato con los límites vigentes. Solo cuenta si el MP4 está en disco."""
@@ -295,7 +295,7 @@ def preparacion(conexion: sqlite3.Connection, raiz: RaizDatos, candidato_id: int
         if f["candidato_id"] == candidato_id
     ]
     por_formato = {
-        formato: _estado_exportacion(conexion, raiz, filas, formato, limites["inicio_ms"], limites["fin_ms"])
+        formato: estado_exportacion(conexion, raiz, filas, formato, limites["inicio_ms"], limites["fin_ms"])
         for formato in FORMATOS
     }
     vigente = historial["vigente"]

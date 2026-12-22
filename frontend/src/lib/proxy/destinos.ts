@@ -15,7 +15,16 @@ export const TIPOS_SENAL_PERMITIDOS = [
 ] as const;
 
 /** Tipos de valor que admite un parámetro de consulta. Ninguno admite signo ni decimales. */
-export type TipoParametro = "entero_positivo" | "entero_no_negativo" | "tipo_senal" | "origen_candidato";
+export type TipoParametro =
+  | "entero_positivo"
+  | "entero_no_negativo"
+  | "tipo_senal"
+  | "origen_candidato"
+  | "estado_revision"
+  | "identificador"
+  | "verdadero"
+  | "orden_biblioteca"
+  | "direccion";
 
 const VALIDADORES: Readonly<Record<TipoParametro, (valor: string) => boolean>> = {
   /** Entero positivo sin ceros a la izquierda. */
@@ -26,6 +35,14 @@ const VALIDADORES: Readonly<Record<TipoParametro, (valor: string) => boolean>> =
   tipo_senal: (valor) => (TIPOS_SENAL_PERMITIDOS as readonly string[]).includes(valor),
   /** Origen de un candidato: propuesto o rechazado. */
   origen_candidato: (valor) => valor === "propuesto" || valor === "rechazado",
+  /** Estado de revisión de un candidato. */
+  estado_revision: (valor) => valor === "pendiente" || valor === "aceptado" || valor === "descartado",
+  /** Identificador en minúsculas, como el de un perfil. */
+  identificador: (valor) => /^[a-z][a-z0-9_]{0,31}$/.test(valor),
+  /** Un filtro activo. Los inactivos no se envían. */
+  verdadero: (valor) => valor === "true",
+  orden_biblioteca: (valor) => ["id", "duracion", "puntuacion", "modificado", "estado"].includes(valor),
+  direccion: (valor) => valor === "asc" || valor === "desc",
 };
 
 export type MetodoPermitido = "GET" | "POST" | "DELETE";
@@ -50,6 +67,25 @@ const ANALIZADOR = "[a-z][a-z0-9_]{0,31}";
 const DESTINOS_PERMITIDOS: readonly DestinoPermitido[] = [
   { metodo: "GET", patron: /^salud$/ },
   { metodo: "GET", patron: /^proyectos$/ },
+  {
+    metodo: "GET",
+    patron: /^proyectos\/\d+\/biblioteca$/,
+    parametros: {
+      revision: "estado_revision",
+      video_id: "entero_positivo",
+      perfil: "identificador",
+      buscar: "entero_positivo",
+      editado: "verdadero",
+      exportado: "verdadero",
+      contenido: "verdadero",
+      subtitulos: "verdadero",
+      paquete: "verdadero",
+      orden: "orden_biblioteca",
+      direccion: "direccion",
+      pagina: "entero_positivo",
+      tamano: "entero_positivo",
+    },
+  },
   { metodo: "POST", patron: /^proyectos$/ },
   { metodo: "GET", patron: /^videos$/, parametros: { proyecto_id: "entero_positivo" } },
   { metodo: "POST", patron: /^videos$/ },
@@ -82,6 +118,13 @@ const DESTINOS_PERMITIDOS: readonly DestinoPermitido[] = [
   { metodo: "POST", patron: /^candidatos\/\d+\/ajustes$/ },
   { metodo: "POST", patron: /^candidatos\/\d+\/ajustes\/restaurar$/ },
   { metodo: "GET", patron: /^candidatos\/\d+\/sugerencias-recorte$/ },
+  { metodo: "POST", patron: /^videos\/\d+\/contexto-visual$/ },
+  {
+    metodo: "GET",
+    patron: /^videos\/\d+\/contexto-visual$/,
+    parametros: { inicio_ms: "entero_no_negativo", fin_ms: "entero_positivo" },
+  },
+  { metodo: "GET", patron: /^candidatos\/\d+\/contexto-visual$/ },
   { metodo: "POST", patron: /^videos\/\d+\/paquetes\/previa$/ },
   { metodo: "POST", patron: /^videos\/\d+\/paquetes$/ },
   { metodo: "GET", patron: /^videos\/\d+\/paquetes$/ },

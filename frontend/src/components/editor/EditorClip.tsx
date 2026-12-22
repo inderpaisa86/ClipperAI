@@ -37,7 +37,10 @@ import {
   hayExportacionesEnCurso,
 } from "@/lib/exportacion/estado";
 import { PanelContenido } from "@/components/contenido/PanelContenido";
+import { BandaContexto } from "@/components/contexto/BandaContexto";
+import { EstadoContextoVideo } from "@/components/contexto/EstadoContextoVideo";
 import { FlujoPublicacion } from "@/components/flujo/FlujoPublicacion";
+import { obtenerContextoVideo, type ContextoVideo } from "@/lib/api/contexto";
 
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
@@ -73,6 +76,8 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
   const [ocupado, setOcupado] = useState(false);
   const [contenidoAbierto, setContenidoAbierto] = useState(false);
   const [refrescoFlujo, setRefrescoFlujo] = useState(0);
+  const [contexto, setContexto] = useState<ContextoVideo | null>(null);
+  const contextoDisponible = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const pistaRef = useRef<HTMLDivElement | null>(null);
@@ -129,10 +134,29 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
         if (activo) setExportaciones(lista);
       })
       .catch(() => undefined);
+    obtenerContextoVideo(videoId)
+      .then((datos) => {
+        if (!activo) return;
+        contextoDisponible.current = datos.disponible;
+        setContexto(datos);
+      })
+      .catch(() => undefined);
     return () => {
       activo = false;
     };
   }, [videoId, candidatoId]);
+
+  // Contexto visual (D-103): al terminar un análisis se releen los intervalos y las sugerencias.
+  const refrescarContexto = useCallback(() => {
+    obtenerContextoVideo(videoId)
+      .then((datos) => {
+        const recienTerminado = datos.disponible && (!contextoDisponible.current || datos.ultimo.estado === "completado");
+        contextoDisponible.current = datos.disponible;
+        setContexto(datos);
+        if (recienTerminado) void cargarSugerencias();
+      })
+      .catch(() => undefined);
+  }, [videoId, cargarSugerencias]);
 
   const recargarExportaciones = useCallback(async () => {
     setExportaciones(await listarExportaciones(videoId));
@@ -483,6 +507,21 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
               <span className="editor-leyenda-item"><i className="editor-muestra original" aria-hidden="true" />Límites originales</span>
               <span>{formatearPrecision(ventana.fin_ms)}</span>
             </div>
+            {contexto?.disponible && contexto.intervalos !== undefined && (
+              <BandaContexto
+                intervalos={contexto.intervalos}
+                inicioMs={ventana.inicio_ms}
+                finMs={ventana.fin_ms}
+                etiqueta="Contexto visual de la ventana de edición"
+                formatear={formatearPrecision}
+              />
+            )}
+            <EstadoContextoVideo
+              videoId={videoId}
+              estado={contexto?.ultimo ?? null}
+              disponible={contexto?.disponible ?? false}
+              onRefrescar={refrescarContexto}
+            />
           </div>
 
           <p className="texto-secundario">
@@ -582,6 +621,14 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
       {sugerencias?.sugerencias.map((s) => (
         <div key={s.id} className="editor-sugerencia">
           <strong>{s.titulo}</strong> <span className="insignia neutral">{s.lado === "inicio" ? "Inicio" : "Final"}</span>
+          {s.tipo === "contexto" && s.confianza !== undefined && (
+            <>
+              {" "}
+              <span className={`insignia ${s.confianza === "alta" ? "ok" : s.confianza === "media" ? "aviso" : "neutral"}`}>
+                Contexto visual · confianza {s.confianza}
+              </span>
+            </>
+          )}
           <p className="texto-secundario">
             {s.motivo} Nuevo {s.lado === "inicio" ? "inicio" : "final"}:{" "}
             {formatearPrecision(s.lado === "inicio" ? s.inicio_ms : s.fin_ms)}. Quita {formatearDuracion(s.ahorro_ms)}.
@@ -592,8 +639,8 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
           </button>
         </div>
       ))}
-      {sugerencias?.limitaciones.map((l) => (
-        <p key={l.id} className="texto-secundario">{l.motivo}</p>
+      {sugerencias?.limitaciones.map((l, indice) => (
+        <p key={`${l.id}-${indice}`} className="texto-secundario">{l.motivo}</p>
       ))}
       <p className="texto-secundario">
         Las sugerencias no modifican nada hasta que guarde el ajuste, no cambian la puntuación y no descartan el candidato.

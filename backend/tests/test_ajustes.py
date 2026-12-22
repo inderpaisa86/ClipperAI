@@ -109,7 +109,7 @@ def test_migracion_conserva_datos_previos_y_crea_la_tabla(tmp_path):
     proyecto = conexion.execute("INSERT INTO proyectos (nombre) VALUES ('previo')").lastrowid
     conexion.commit()
     assert conexion.execute("PRAGMA user_version").fetchone()[0] == 13
-    assert aplicar_migraciones(conexion) == 14
+    assert aplicar_migraciones(conexion) == 15
     assert conexion.execute("SELECT nombre FROM proyectos WHERE id = ?", (proyecto,)).fetchone()[0] == "previo"
     assert conexion.execute("PRAGMA foreign_key_check").fetchall() == []
     assert conexion.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

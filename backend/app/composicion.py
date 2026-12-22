@@ -11,6 +11,8 @@ from app.modules.audio import service as servicio_audio
 from app.modules.audio import tarea as tarea_audio
 from app.modules.candidates import service as servicio_candidatos
 from app.modules.candidates import tarea as tarea_candidatos
+from app.modules.contexto_visual import service as servicio_contexto
+from app.modules.contexto_visual import tarea as tarea_contexto
 from app.modules.exportacion import service as servicio_exportacion
 from app.modules.exportacion import tarea as tarea_exportacion
 from app.modules.paquetes import service as servicio_paquetes
@@ -52,6 +54,7 @@ def registrar() -> None:
         tarea_transcripcion.transcribir,
         al_terminar=tarea_transcripcion.al_terminar,
     )
+    tareas.registrar(servicio_contexto.TIPO_TRABAJO, tarea_contexto.analizar, al_terminar=tarea_contexto.al_terminar)
 
 
 def configuraciones() -> dict[str, Callable]:

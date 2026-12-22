@@ -23,7 +23,7 @@ export type AjusteClip = LimitesClip & {
   historial: RegistroAjuste[];
 };
 
-export type TipoSugerencia = "negro" | "estatico" | "transicion" | "silencio";
+export type TipoSugerencia = "negro" | "estatico" | "transicion" | "silencio" | "contexto";
 
 export type SugerenciaRecorte = {
   id: string;
@@ -38,6 +38,8 @@ export type SugerenciaRecorte = {
   ahorro_ms: number;
   /** True si el corte entra en el núcleo del evento (más amplio que la zona protegida). */
   entra_en_nucleo: boolean;
+  /** Solo en las sugerencias del contexto visual (D-103). */
+  confianza?: "baja" | "media" | "alta";
 };
 
 export type SugerenciasRecorte = {
@@ -50,6 +52,8 @@ export type SugerenciasRecorte = {
   sugerencias: SugerenciaRecorte[];
   limitaciones: { id: string; motivo: string }[];
   senales_de_video_disponibles: boolean;
+  /** True si el video tiene análisis de contexto visual (D-103). */
+  contexto_visual_disponible?: boolean;
 };
 
 export function obtenerAjuste(candidatoId: number): Promise<AjusteClip> {

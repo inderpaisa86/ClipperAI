@@ -1,0 +1,334 @@
+{
+  "pruebas": [
+    {
+      "nombre": "Navegación: el enlace 'Biblioteca' del menú abre la biblioteca",
+      "ok": true
+    },
+    {
+      "nombre": "Navegación: el enlace queda marcado como activo",
+      "ok": true
+    },
+    {
+      "nombre": "Proyecto: se selecciona el proyecto con videos",
+      "ok": true
+    },
+    {
+      "nombre": "Indicadores en pantalla coinciden con el backend",
+      "ok": true,
+      "pantalla": {
+        "Candidatos": 30,
+        "Pendientes": 21,
+        "Aceptados": 7,
+        "Descartados": 2,
+        "Editados": 1,
+        "Exportados": 5,
+        "Publicaciones preparadas": 6,
+        "En un paquete": 5
+      }
+    },
+    {
+      "nombre": "Indicadores: pendientes + aceptados + descartados = total, sin duplicados",
+      "ok": true
+    },
+    {
+      "nombre": "Aviso de clips que requieren atención",
+      "ok": true
+    },
+    {
+      "nombre": "Miniaturas diferidas: al abrir solo se cargan las visibles",
+      "ok": true,
+      "cargadas_al_abrir": 20
+    },
+    {
+      "nombre": "Primera página: 24 tarjetas de 30",
+      "ok": true,
+      "total": 24,
+      "imgs": 24,
+      "cargadas": 24
+    },
+    {
+      "nombre": "Miniaturas: todas las tarjetas tienen fotograma cargado",
+      "ok": true,
+      "total": 24,
+      "imgs": 24,
+      "cargadas": 24
+    },
+    {
+      "nombre": "Ordenar por identificador con el teclado",
+      "ok": true
+    },
+    {
+      "nombre": "Estado #4: editado, exportación y paquete requieren atención",
+      "ok": true,
+      "exp": "Requiere atención",
+      "paq": "Requiere atención",
+      "ed": "Editado (1)"
+    },
+    {
+      "nombre": "Estado #6: aceptado sin exportar ni texto -> No iniciado",
+      "ok": true,
+      "exp": "No iniciado",
+      "con": "No iniciado",
+      "paq": "No iniciado"
+    },
+    {
+      "nombre": "Estado #5: descartado -> exportación No disponible",
+      "ok": true,
+      "exp": "No disponible",
+      "rev": "Descartado"
+    },
+    {
+      "nombre": "Estado #2: exportado Original + 9:16, contenido v2, en paquete",
+      "ok": true,
+      "exp": "Original + 9:16",
+      "con": "Versión 2",
+      "paq": "Completado"
+    },
+    {
+      "nombre": "Botón ZIP solo en clips con paquete vigente",
+      "ok": true
+    },
+    {
+      "nombre": "Preparar deshabilitado para no aceptados",
+      "ok": true
+    },
+    {
+      "nombre": "Paginación: página 2 con los 6 restantes",
+      "ok": true,
+      "ids": [
+        41,
+        42,
+        43,
+        44,
+        45,
+        46
+      ]
+    },
+    {
+      "nombre": "Búsqueda '34': solo identificadores que contienen 34",
+      "ok": true,
+      "ids": [
+        34
+      ]
+    },
+    {
+      "nombre": "Quitar filtros vacía la búsqueda",
+      "ok": true
+    },
+    {
+      "nombre": "Filtro Aceptados",
+      "ok": true,
+      "n": 7
+    },
+    {
+      "nombre": "Filtro combinado Aceptados + Exportados = backend",
+      "ok": true,
+      "ids": [
+        2,
+        3,
+        33,
+        34,
+        46
+      ]
+    },
+    {
+      "nombre": "Filtro combinado + Con subtítulos -> solo #34",
+      "ok": true
+    },
+    {
+      "nombre": "Indicador 'Descartados' filtra",
+      "ok": true
+    },
+    {
+      "nombre": "Orden por puntuación descendente: primero el de mayor puntuación",
+      "ok": true,
+      "primero": 27,
+      "esperado": 27
+    },
+    {
+      "nombre": "Orden por duración descendente",
+      "ok": true,
+      "primeras": [
+        "41,0 s",
+        "35,0 s",
+        "35,0 s"
+      ]
+    },
+    {
+      "nombre": "Orden por estado: pendientes primero",
+      "ok": true
+    },
+    {
+      "nombre": "Detalle: límites originales y vigentes",
+      "ok": true
+    },
+    {
+      "nombre": "Detalle: historial de ajustes, revisión, exportaciones, contenido, subtítulos y paquete",
+      "ok": true
+    },
+    {
+      "nombre": "Detalle: exportación de otros límites explicada",
+      "ok": true
+    },
+    {
+      "nombre": "Detalle: Escape lo cierra",
+      "ok": true
+    },
+    {
+      "nombre": "Preparar: abre el panel de preparación existente dentro del detalle",
+      "ok": true
+    },
+    {
+      "nombre": "Detalle #34: SRT disponible con enlace de descarga",
+      "ok": true
+    },
+    {
+      "nombre": "ZIP: se descarga desde la tarjeta y su tamaño coincide con el registrado",
+      "ok": true,
+      "archivo": "ClipperAI_Warzone2_aislado_2026-12-21_1347.zip",
+      "bytes": 117634755,
+      "registrado": 117634755
+    },
+    {
+      "nombre": "Acción Editar: abre el editor del candidato",
+      "ok": true
+    },
+    {
+      "nombre": "Acción Revisar: abre la revisión con el candidato #34 seleccionado",
+      "ok": true,
+      "activo": "2:02 – 2:28\n43.6\nAceptado\nSubtítulos disponibles\nTexto por señales",
+      "url": "?generacion=2&candidato=34"
+    },
+    {
+      "nombre": "Acción Exportaciones: abre la exportación del video",
+      "ok": true
+    },
+    {
+      "nombre": "Responsive 1920x1080",
+      "ok": true,
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 5,
+      "minimo_columnas": 4
+    },
+    {
+      "nombre": "Responsive 1366x768",
+      "ok": true,
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 3,
+      "minimo_columnas": 3
+    },
+    {
+      "nombre": "Responsive 1024x768",
+      "ok": true,
+      "ancho": 1024,
+      "scrollWidth": 1009,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 2,
+      "minimo_columnas": 2
+    },
+    {
+      "nombre": "Responsive 390x844",
+      "ok": true,
+      "ancho": 390,
+      "scrollWidth": 390,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 1,
+      "minimo_columnas": 1
+    },
+    {
+      "nombre": "Responsive 390: el detalle ocupa el ancho sin desbordar",
+      "ok": true,
+      "ancho": 390,
+      "scroll": true
+    }
+  ],
+  "consola": [
+    {
+      "tipo": "log.error",
+      "texto": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:3000/favicon.ico"
+    },
+    {
+      "tipo": "log.error",
+      "texto": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:3000/favicon.ico"
+    }
+  ],
+  "excepciones": [],
+  "red_http": [
+    {
+      "url": "http://127.0.0.1:3000/favicon.ico",
+      "estado": 404
+    },
+    {
+      "url": "http://127.0.0.1:3000/favicon.ico",
+      "estado": 404
+    }
+  ],
+  "responsive": [
+    {
+      "viewport": "1920x1080",
+      "ancho": 1920,
+      "scrollWidth": 1905,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 5
+    },
+    {
+      "viewport": "1366x768",
+      "ancho": 1366,
+      "scrollWidth": 1351,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 3
+    },
+    {
+      "viewport": "1024x768",
+      "ancho": 1024,
+      "scrollWidth": 1009,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 2
+    },
+    {
+      "viewport": "390x844",
+      "ancho": 390,
+      "scrollWidth": 390,
+      "desborda": false,
+      "solapes": [],
+      "nSolapes": 0,
+      "fuera": [],
+      "textosPequenos": 0,
+      "columnas": 1
+    }
+  ]
+}

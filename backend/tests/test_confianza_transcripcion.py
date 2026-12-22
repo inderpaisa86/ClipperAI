@@ -190,7 +190,7 @@ def test_migrar_una_base_con_transcripciones_conserva_sus_datos(configuracion):
         )
         conexion.commit()
 
-        assert aplicar_migraciones(conexion) == 14
+        assert aplicar_migraciones(conexion) == 15
         fila = conexion.execute("SELECT texto, avg_logprob, no_speech_prob FROM segmentos_transcripcion").fetchone()
         assert tuple(fila) == ("texto anterior", None, None)
         assert conexion.execute("SELECT texto, probabilidad FROM palabras_transcripcion").fetchone()[1] is None

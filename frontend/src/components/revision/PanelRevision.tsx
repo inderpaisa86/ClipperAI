@@ -57,6 +57,9 @@ import {
 type Props = {
   proyectoId: number;
   videoId: number;
+  /** Generación y candidato que se abren al cargar, si existen. Los usa la biblioteca. */
+  generacionInicial?: number | null;
+  candidatoInicial?: number | null;
 };
 
 type FiltroEstado = "todos" | EstadoRevision;
@@ -64,7 +67,7 @@ type FiltroEstado = "todos" | EstadoRevision;
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
 
-export function PanelRevision({ proyectoId, videoId }: Props) {
+export function PanelRevision({ proyectoId, videoId, generacionInicial = null, candidatoInicial = null }: Props) {
   const [video, setVideo] = useState<Video | null>(null);
   const [generaciones, setGeneraciones] = useState<Generacion[] | null>(null);
   const [perfil, setPerfil] = useState<string>("todos");
@@ -72,7 +75,10 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
   const [cargados, setCargados] = useState<{ generacionId: number; lista: Candidato[] } | null>(null);
   const [orden, setOrden] = useState<Orden>("puntuacion");
   const [filtro, setFiltro] = useState<FiltroEstado>("todos");
-  const [seleccion, setSeleccion] = useState<{ generacionId: number; id: number } | null>(null);
+  // Preselección desde la biblioteca (D-102): si la generación existe, se abre en ese candidato.
+  const [seleccion, setSeleccion] = useState<{ generacionId: number; id: number } | null>(
+    generacionInicial !== null && candidatoInicial !== null ? { generacionId: generacionInicial, id: candidatoInicial } : null,
+  );
   const [historialCargado, setHistorialCargado] = useState<{ candidatoId: number; lista: Revision[] } | null>(null);
   const [comentario, setComentario] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -94,7 +100,8 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
         if (!activo) return;
         setVideo(datosVideo);
         setGeneraciones(lista);
-        if (lista.length > 0) setGeneracionId(lista[0].id);
+        const inicial = lista.find((g) => g.id === generacionInicial);
+        if (lista.length > 0) setGeneracionId(inicial?.id ?? lista[0].id);
       })
       .catch((err: unknown) => {
         if (activo) aplicarError(mensajeDe(err));
@@ -114,7 +121,7 @@ export function PanelRevision({ proyectoId, videoId }: Props) {
     return () => {
       activo = false;
     };
-  }, [videoId]);
+  }, [videoId, generacionInicial]);
 
   const perfiles = useMemo(() => [...new Set((generaciones ?? []).map((g) => g.perfil_id))].sort(), [generaciones]);
   const generacionesVisibles = useMemo(

@@ -8,15 +8,23 @@ import { PanelRevision } from "@/components/revision/PanelRevision";
 type Props = {
   proyectoId: number;
   videoId: number;
+  generacionInicial?: number | null;
+  candidatoInicial?: number | null;
 };
 
 /** Une el procesamiento y la revisión de un video. Al crear candidatos nuevos, la revisión se vuelve a cargar. */
-export function VistaRevision({ proyectoId, videoId }: Props) {
+export function VistaRevision({ proyectoId, videoId, generacionInicial = null, candidatoInicial = null }: Props) {
   const [version, setVersion] = useState(0);
   return (
     <>
       <PanelProcesamiento videoId={videoId} alCrearGeneracion={() => setVersion((v) => v + 1)} />
-      <PanelRevision key={version} proyectoId={proyectoId} videoId={videoId} />
+      <PanelRevision
+        key={version}
+        proyectoId={proyectoId}
+        videoId={videoId}
+        generacionInicial={version === 0 ? generacionInicial : null}
+        candidatoInicial={version === 0 ? candidatoInicial : null}
+      />
     </>
   );
 }
