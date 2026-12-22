@@ -89,6 +89,22 @@ def trabajos_de_video(conexion: sqlite3.Connection, video_id: int) -> list[int]:
     return [int(fila["trabajo_id"]) for fila in filas]
 
 
+def trabajos_generacion_de_video(
+    conexion: sqlite3.Connection, tipo: str, video_id: int, perfil_id: str | None = None
+) -> list[sqlite3.Row]:
+    """Trabajos de generación del video (opcionalmente de un perfil), del más reciente al más antiguo.
+
+    La fila de `generaciones` solo existe cuando el trabajo termina bien; para saber si hay uno en cola, en curso o
+    fallido hay que mirar la tabla de trabajos por su payload.
+    """
+    return conexion.execute(
+        "SELECT id, estado, error, actualizado FROM trabajos WHERE tipo = ? "
+        "AND json_extract(payload_json, '$.video_id') = ? "
+        "AND (? IS NULL OR json_extract(payload_json, '$.perfil_id') = ?) ORDER BY id DESC",
+        (tipo, video_id, perfil_id, perfil_id),
+    ).fetchall()
+
+
 def archivos_registrados(conexion: sqlite3.Connection) -> set[str]:
     """Rutas relativas de todos los archivos de características registrados."""
     filas = conexion.execute("SELECT archivo_relativo FROM generaciones WHERE archivo_relativo IS NOT NULL").fetchall()

@@ -243,5 +243,6 @@ def analizar_candidato(
         "advertencias": advertencias,
         "sugerencias": sugerencias,
         "sin_sugerencia": motivos_sin_sugerencia if not sugerencias else [],
+        "tiene_hud": tiene_hud,
         "intervalos": [t.a_dict() for t in tramos],
     }

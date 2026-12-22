@@ -24,7 +24,8 @@ export type TipoParametro =
   | "identificador"
   | "verdadero"
   | "orden_biblioteca"
-  | "direccion";
+  | "direccion"
+  | "categoria_recomendacion";
 
 const VALIDADORES: Readonly<Record<TipoParametro, (valor: string) => boolean>> = {
   /** Entero positivo sin ceros a la izquierda. */
@@ -41,7 +42,10 @@ const VALIDADORES: Readonly<Record<TipoParametro, (valor: string) => boolean>> =
   identificador: (valor) => /^[a-z][a-z0-9_]{0,31}$/.test(valor),
   /** Un filtro activo. Los inactivos no se envían. */
   verdadero: (valor) => valor === "true",
-  orden_biblioteca: (valor) => ["id", "duracion", "puntuacion", "modificado", "estado"].includes(valor),
+  orden_biblioteca: (valor) => ["id", "duracion", "puntuacion", "modificado", "estado", "recomendacion"].includes(valor),
+  /** Categoría del selector (D-104). */
+  categoria_recomendacion: (valor) =>
+    ["muy_prometedor", "prometedor", "requiere_revision", "poco_prometedor", "informacion_insuficiente"].includes(valor),
   direccion: (valor) => valor === "asc" || valor === "desc",
 };
 
@@ -80,6 +84,7 @@ const DESTINOS_PERMITIDOS: readonly DestinoPermitido[] = [
       contenido: "verdadero",
       subtitulos: "verdadero",
       paquete: "verdadero",
+      recomendacion: "categoria_recomendacion",
       orden: "orden_biblioteca",
       direccion: "direccion",
       pagina: "entero_positivo",
@@ -118,6 +123,19 @@ const DESTINOS_PERMITIDOS: readonly DestinoPermitido[] = [
   { metodo: "POST", patron: /^candidatos\/\d+\/ajustes$/ },
   { metodo: "POST", patron: /^candidatos\/\d+\/ajustes\/restaurar$/ },
   { metodo: "GET", patron: /^candidatos\/\d+\/sugerencias-recorte$/ },
+  {
+    metodo: "GET",
+    patron: /^proyectos\/\d+\/seleccion$/,
+    parametros: {
+      video_id: "entero_positivo",
+      maximo: "entero_positivo",
+      separacion_s: "entero_no_negativo",
+      por_tramo: "entero_positivo",
+    },
+  },
+  // Flujo de producción (D-105).
+  { metodo: "GET", patron: /^proyectos\/\d+\/produccion$/, parametros: { video_id: "entero_positivo" } },
+  { metodo: "POST", patron: /^videos\/\d+\/produccion$/ },
   { metodo: "POST", patron: /^videos\/\d+\/contexto-visual$/ },
   {
     metodo: "GET",

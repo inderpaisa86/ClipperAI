@@ -18,6 +18,8 @@ import { formatearDuracion, formatearResolucion } from "./formato";
 
 type Props = {
   proyectoId: number;
+  /** Se llama al importar o eliminar un video, para que otras secciones de la página se actualicen. */
+  onCambio?: () => void;
 };
 
 type Datos = {
@@ -26,7 +28,7 @@ type Datos = {
   miniatura: string | null;
 };
 
-export function PanelVideos({ proyectoId }: Props) {
+export function PanelVideos({ proyectoId, onCambio }: Props) {
   const [videos, setVideos] = useState<Video[] | null>(null);
   const [datos, setDatos] = useState<Record<number, Datos>>({});
   const [seleccionadoId, setSeleccionadoId] = useState<number | null>(null);
@@ -83,6 +85,7 @@ export function PanelVideos({ proyectoId }: Props) {
   function alImportar(video: Video) {
     setVideos((actuales) => [...(actuales ?? []), video]);
     setSeleccionadoId(video.id);
+    onCambio?.();
   }
 
   async function alEliminar(video: Video) {
@@ -91,6 +94,7 @@ export function PanelVideos({ proyectoId }: Props) {
       await eliminarVideo(video.id);
       setVideos((actuales) => (actuales ?? []).filter((v) => v.id !== video.id));
       setSeleccionadoId((actual) => (actual === video.id ? null : actual));
+      onCambio?.();
     } catch (err) {
       setError(mensajeDe(err));
     }

@@ -23,6 +23,7 @@ export type ContextoRuta = {
 };
 
 const SECCION_VIDEO: Record<string, string> = {
+  analisis: "Análisis",
   revision: "Revisión",
   editor: "Editor",
   exportacion: "Exportación",
@@ -39,6 +40,10 @@ export function interpretarRuta(ruta: string | null): ContextoRuta {
   }
   if (segmentos[0] === "biblioteca") {
     return { ...vacio, migas: [{ etiqueta: "Inicio", href: "/" }, { etiqueta: "Biblioteca de clips", href: null }] };
+  }
+  if (segmentos[0] === "analisis" || segmentos[0] === "exportacion") {
+    const etiqueta = segmentos[0] === "analisis" ? "Análisis" : "Exportación";
+    return { ...vacio, migas: [{ etiqueta: "Inicio", href: "/" }, { etiqueta, href: null }] };
   }
   if (segmentos[0] !== "proyectos") {
     return vacio;
@@ -63,6 +68,7 @@ export function interpretarRuta(ruta: string | null): ContextoRuta {
   if (videoId !== null) {
     const base = `${hrefProyecto}/videos/${videoId}`;
     enlacesProyecto.push(
+      { etiqueta: "Análisis", href: `${base}/analisis` },
       { etiqueta: "Revisión", href: `${base}/revision` },
       { etiqueta: "Exportación", href: `${base}/exportacion` },
     );

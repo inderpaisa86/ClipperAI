@@ -3,86 +3,116 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { listarCandidatosPropuestos, listarGeneraciones } from "@/lib/api/revision";
-import {
-  listarExportaciones,
-  solicitarExportacion,
-  solicitarLoteExportacion,
-  urlDescargaExportacion,
-} from "@/lib/api/exportacion";
-import type { Candidato, Exportacion, FormatoExportacion, Generacion, Video } from "@/lib/api/tipos";
+import { PanelContenido } from "@/components/contenido/PanelContenido";
+import { SelectorVideo } from "@/components/comun/SelectorVideo";
+import { HistorialExportaciones } from "@/components/exportacion/HistorialExportaciones";
+import { PaquetePublicacion } from "@/components/exportacion/PaquetePublicacion";
+import { FlujoPublicacion } from "@/components/flujo/FlujoPublicacion";
+import { formatearTiempoMs } from "@/components/revision/revision";
+import { formatearBytes, formatearFps, formatearResolucion } from "@/components/videos/formato";
+import { urlMiniaturaVideo } from "@/lib/api/analisis";
+import { obtenerBiblioteca, type ClipBiblioteca, type RespuestaBiblioteca } from "@/lib/api/biblioteca";
+import { listarExportaciones, solicitarExportacion, solicitarLoteExportacion, urlDescargaExportacion } from "@/lib/api/exportacion";
+import { listarPaquetes } from "@/lib/api/paquetes";
+import type { Exportacion, FormatoExportacion, Paquete, Video } from "@/lib/api/tipos";
 import { obtenerVideo } from "@/lib/api/videos";
+import { CLASE_REVISION, ETIQUETA_REVISION, rutasDeClip, textoEtapa } from "@/lib/biblioteca/estado";
+import { formatearDuracion } from "@/lib/editor/tiempo";
 import {
   ETIQUETA_ESTADO_EXPORTACION,
   ETIQUETA_FORMATO,
   exportacionVigente,
-  formatearDuracionMs,
   hayExportacionesEnCurso,
 } from "@/lib/exportacion/estado";
-import { formatearTiempoMs } from "@/components/revision/revision";
-import { PanelContenido } from "@/components/contenido/PanelContenido";
-import { PaquetePublicacion } from "@/components/exportacion/PaquetePublicacion";
-import { FlujoPublicacion } from "@/components/flujo/FlujoPublicacion";
-import { ETIQUETA_ETAPA_CLIP, etapasDeClip } from "@/lib/flujo/estado";
+import { FORMATOS, resumirExportaciones } from "@/lib/exportacion/resumen";
+import { guardarUltimoVideo } from "@/lib/navegacion/ultimoVideo";
 
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
-
-type Aceptado = Candidato & { perfil: string };
+/** Máximo que admite el backend por página de biblioteca. */
+const TAMANO_CLIPS = 100;
 
 type Props = {
   proyectoId: number;
   videoId: number;
 };
 
+type Lote = FormatoExportacion | "ambos";
+
+function mensajeDe(error: unknown): string {
+  return error instanceof Error ? error.message : "Error inesperado.";
+}
+
+function claseEstado(estado: Exportacion["estado"]): string {
+  if (estado === "completado") return "ok";
+  if (estado === "fallido") return "error";
+  if (estado === "procesando" || estado === "en_cola") return "aviso";
+  return "neutral";
+}
+
 export function PanelExportacion({ proyectoId, videoId }: Props) {
   const [video, setVideo] = useState<Video | null>(null);
-  const [aceptados, setAceptados] = useState<Aceptado[] | null>(null);
+  const [biblioteca, setBiblioteca] = useState<RespuestaBiblioteca | null>(null);
   const [exportaciones, setExportaciones] = useState<Exportacion[]>([]);
-  const [formato, setFormato] = useState<FormatoExportacion>("original");
+  const [paquetes, setPaquetes] = useState<Paquete[]>([]);
+  const [lote, setLote] = useState<Lote>("original");
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [contenidoAbierto, setContenidoAbierto] = useState<Aceptado | null>(null);
+  const [contenidoAbierto, setContenidoAbierto] = useState<ClipBiblioteca | null>(null);
 
-  // --- Carga inicial: video, generaciones y candidatos aceptados -----------------------------
+  // --- Carga inicial: video y clips aceptados (los únicos exportables) -----------------------------
   useEffect(() => {
-    let activo = true;
-    async function cargar() {
-      const [datosVideo, generaciones] = await Promise.all([obtenerVideo(videoId), listarGeneraciones(videoId)]);
-      const listas = await Promise.all(
-        generaciones.map((g: Generacion) =>
-          listarCandidatosPropuestos(g.id).then((cs) =>
-            cs
-              .filter((c) => c.estado_revision === "aceptado")
-              .map((c): Aceptado => ({ ...c, perfil: g.perfil_id })),
-          ),
-        ),
-      );
-      if (!activo) return;
-      setVideo(datosVideo);
-      setAceptados(listas.flat().sort((a, b) => a.inicio_ms - b.inicio_ms || a.id - b.id));
-    }
-    cargar().catch((err: unknown) => {
-      if (activo) setError(mensajeDe(err));
-    });
-    return () => {
-      activo = false;
-    };
-  }, [videoId]);
+    const control = new AbortController();
+    Promise.all([
+      obtenerVideo(videoId),
+      obtenerBiblioteca(
+        proyectoId,
+        {
+          revision: "aceptado",
+          recomendacion: null,
+          banderas: [],
+          videoId,
+          perfil: null,
+          buscar: "",
+          orden: "id",
+          descendente: false,
+          pagina: 1,
+          tamano: TAMANO_CLIPS,
+        },
+        control.signal,
+      ),
+    ])
+      .then(([datosVideo, datosBiblioteca]) => {
+        setVideo(datosVideo);
+        setBiblioteca(datosBiblioteca);
+      })
+      .catch((err: unknown) => {
+        if (!control.signal.aborted) setError(mensajeDe(err));
+      });
+    return () => control.abort();
+  }, [proyectoId, videoId]);
 
-  // --- Exportaciones del video, con consulta mientras haya trabajos en curso --------------------
-  const recargarExportaciones = useCallback(async () => {
-    const lista = await listarExportaciones(videoId);
+  const cargado = video !== null;
+  useEffect(() => {
+    if (cargado) guardarUltimoVideo({ proyectoId, videoId });
+  }, [cargado, proyectoId, videoId]);
+
+  // --- Exportaciones y paquetes del video, con consulta mientras haya trabajos en curso ------------
+  const recargar = useCallback(async () => {
+    const [lista, listaPaquetes] = await Promise.all([listarExportaciones(videoId), listarPaquetes(videoId)]);
     setExportaciones(lista);
+    setPaquetes(listaPaquetes);
   }, [videoId]);
 
   useEffect(() => {
     let activo = true;
-    listarExportaciones(videoId)
-      .then((lista) => {
-        if (activo) setExportaciones(lista);
+    Promise.all([listarExportaciones(videoId), listarPaquetes(videoId)])
+      .then(([lista, listaPaquetes]) => {
+        if (!activo) return;
+        setExportaciones(lista);
+        setPaquetes(listaPaquetes);
       })
       .catch((err: unknown) => {
         if (activo) setError(mensajeDe(err));
@@ -92,28 +122,32 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
     };
   }, [videoId]);
 
+  const alCambiarPaquetes = useCallback(() => {
+    recargar().catch(() => undefined);
+  }, [recargar]);
+
   const enCurso = hayExportacionesEnCurso(exportaciones);
   useEffect(() => {
     if (!enCurso) return;
     const temporizador = window.setInterval(() => {
-      recargarExportaciones().catch(() => undefined);
+      recargar().catch(() => undefined);
     }, INTERVALO_MS);
     return () => window.clearInterval(temporizador);
-  }, [enCurso, recargarExportaciones]);
+  }, [enCurso, recargar]);
 
-  // --- Acciones ------------------------------------------------------------------------------
-  async function exportarUno(candidato: Aceptado) {
+  // --- Acciones (las mismas llamadas que ya existían) -------------------------------------------
+  async function exportarUno(clip: ClipBiblioteca, formato: FormatoExportacion) {
     setError(null);
     setMensaje(null);
     setEnviando(true);
     try {
-      const exportacion = await solicitarExportacion(candidato.id, formato);
+      const exportacion = await solicitarExportacion(clip.id, formato);
       setMensaje(
         exportacion.existente
-          ? `El candidato ${formatearTiempoMs(candidato.inicio_ms)} ya tenía esta exportación; no se creó otra.`
-          : `Exportación en cola para ${formatearTiempoMs(candidato.inicio_ms)}.`,
+          ? `El clip #${clip.id} ya tenía esta exportación (${ETIQUETA_FORMATO[formato]}); no se creó otra.`
+          : `Exportación ${ETIQUETA_FORMATO[formato]} en cola para el clip #${clip.id}.`,
       );
-      await recargarExportaciones();
+      await recargar();
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
@@ -127,13 +161,17 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
     setMensaje(null);
     setEnviando(true);
     try {
-      const filas = await solicitarLoteExportacion([...seleccion], formato);
-      const nuevas = filas.filter((f) => !f.existente).length;
-      setMensaje(
-        `${nuevas} exportaciones nuevas en cola. ${filas.length - nuevas} ya existían y no se repitieron.`,
-      );
+      const formatos: FormatoExportacion[] = lote === "ambos" ? [...FORMATOS] : [lote];
+      let nuevas = 0;
+      let existentes = 0;
+      for (const formato of formatos) {
+        const filas = await solicitarLoteExportacion([...seleccion], formato);
+        nuevas += filas.filter((f) => !f.existente).length;
+        existentes += filas.filter((f) => f.existente).length;
+      }
+      setMensaje(`${nuevas} exportaciones nuevas en cola. ${existentes} ya existían y no se repitieron.`);
       setSeleccion(new Set());
-      await recargarExportaciones();
+      await recargar();
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
@@ -150,220 +188,239 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
     });
   }
 
-  const nombresCandidato = useMemo(() => {
-    const mapa = new Map<number, string>();
-    for (const c of aceptados ?? []) mapa.set(c.id, formatearTiempoMs(c.inicio_ms));
-    return mapa;
-  }, [aceptados]);
+  const clips = useMemo(() => biblioteca?.clips ?? [], [biblioteca]);
+  const resumen = useMemo(() => resumirExportaciones(exportaciones, paquetes), [exportaciones, paquetes]);
+  const completadasPorFormato = (formato: FormatoExportacion) => exportaciones.filter((e) => e.formato === formato && e.estado === "completado");
 
   return (
-    <section className="tarjeta" aria-labelledby="titulo-exportacion">
-      <div className="encabezado-revision">
-        <h2 id="titulo-exportacion">Exportación de clips{video !== null ? `: ${video.nombre}` : ""}</h2>
-        <Link className="boton secundario pequeno" href={`/proyectos/${proyectoId}`}>
-          Volver al proyecto
-        </Link>
-      </div>
+    <div className="modulo">
+      <header className="modulo-cabecera">
+        <div>
+          <p className="modulo-etiqueta">Exportación</p>
+          <h1 className="modulo-titulo" title={video?.nombre}>{video?.nombre ?? "Exportación de clips"}</h1>
+        </div>
+        <SelectorVideo modulo="exportacion" proyectoId={proyectoId} videoId={videoId} />
+      </header>
 
-      <p className="texto-secundario">
-        Cada clip usa los límites vigentes de su candidato aceptado: los originales o los que ajustó en el editor. El video original no se modifica.
-        Los archivos se guardan en la carpeta de exportaciones del proyecto.
-      </p>
-
-      <FlujoPublicacion videoId={videoId} refresco={exportaciones.filter((e) => e.estado === "completado").length} />
+      <FlujoPublicacion videoId={videoId} compacto refresco={resumen.completadas + resumen.paquetes} />
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
       {mensaje !== null && <p className="texto-secundario" role="status">{mensaje}</p>}
 
-      {aceptados === null && error === null && <p className="texto-secundario">Cargando…</p>}
+      {/* A. Resumen */}
+      <section className="modulo-bloque" aria-labelledby="t-exp-resumen">
+        <h2 id="t-exp-resumen" className="modulo-subtitulo">Resumen</h2>
+        <dl className="ficha ficha-exportacion">
+          <div><dt>Clips seleccionados</dt><dd>{biblioteca === null ? "…" : biblioteca.total}</dd></div>
+          <div><dt>Exportaciones realizadas</dt><dd>{resumen.completadas}</dd></div>
+          <div><dt>Pendientes</dt><dd>{resumen.pendientes}</dd></div>
+          <div>
+            <dt>Con error</dt>
+            <dd className={resumen.conError > 0 ? "cifra-error" : undefined} title="Intentos fallidos que todavía no tienen una repetición con los mismos límites y formato.">
+              {resumen.conError}
+            </dd>
+          </div>
+          <div><dt>Paquetes generados</dt><dd>{resumen.paquetes}</dd></div>
+          <div>
+            <dt>Espacio ocupado</dt>
+            <dd title="Suma del tamaño de los archivos de las exportaciones y los ZIP completados, incluido el histórico.">
+              {formatearBytes(resumen.bytesClips + resumen.bytesPaquetes)}
+            </dd>
+          </div>
+        </dl>
+        {resumen.bytesPaquetes > 0 && (
+          <p className="texto-secundario">
+            {formatearBytes(resumen.bytesClips)} en clips y {formatearBytes(resumen.bytesPaquetes)} en paquetes ZIP.
+          </p>
+        )}
+      </section>
 
-      {aceptados !== null && aceptados.length === 0 && (
-        <p className="texto-secundario">
-          No hay candidatos aceptados. Acepte candidatos en la revisión para poder exportarlos.
-        </p>
-      )}
+      {/* C. Formatos */}
+      <section className="modulo-bloque" aria-labelledby="t-exp-formatos">
+        <h2 id="t-exp-formatos" className="modulo-subtitulo">Formatos</h2>
+        <div className="formatos">
+          <article className="formato">
+            <h3>{ETIQUETA_FORMATO.original}</h3>
+            <p>Resolución y proporción de la fuente{video !== null ? `: ${formatearResolucion(video.ancho, video.alto)}, ${formatearFps(video.fps)}` : ""}.</p>
+            <p className="texto-secundario">MP4 con H.264 (CRF 18) y AAC. {formatoReal(completadasPorFormato("original"))}</p>
+          </article>
+          <article className="formato">
+            <h3>{ETIQUETA_FORMATO.vertical_9_16}</h3>
+            <p>1080 × 1920 para Shorts, Reels o TikTok.</p>
+            <p className="texto-secundario">El clip completo, centrado sobre su propio fondo desenfocado. Mismo códec que el original. {formatoReal(completadasPorFormato("vertical_9_16"))}</p>
+          </article>
+        </div>
+      </section>
 
-      {aceptados !== null && aceptados.length > 0 && (
-        <>
-          <div className="filtros-revision">
-            <label>
-              Formato
-              <select value={formato} onChange={(e) => setFormato(e.target.value as FormatoExportacion)}>
-                <option value="original">{ETIQUETA_FORMATO.original}: resolución y proporción de la fuente</option>
-                <option value="vertical_9_16">{ETIQUETA_FORMATO.vertical_9_16}: 1080 x 1920, para Shorts, Reels o TikTok</option>
-              </select>
-            </label>
+      {/* B + D. Clips y acciones */}
+      <section className="modulo-bloque" aria-labelledby="t-exp-clips">
+        <div className="modulo-bloque-cabecera">
+          <h2 id="t-exp-clips" className="modulo-subtitulo">Clips para exportar</h2>
+          <p className="texto-secundario">Cada clip usa los límites vigentes: los originales o los que ajustó en el editor. El video original no se modifica.</p>
+        </div>
+
+        {biblioteca === null && error === null && <p className="texto-secundario">Cargando clips…</p>}
+
+        {biblioteca !== null && clips.length === 0 && (
+          <div className="vacio-modulo" role="status">
+            <h3>No hay clips aceptados</h3>
+            <p>Solo los candidatos aceptados se pueden exportar. Revise los candidatos del video y acepte los que quiera publicar.</p>
             <div className="fila-acciones">
-              <button
-                className="boton"
-                type="button"
-                disabled={enviando || seleccion.size === 0}
-                onClick={() => void exportarSeleccion()}
-              >
-                Exportar seleccionados ({seleccion.size})
-              </button>
+              <Link className="boton" href={`/proyectos/${proyectoId}/videos/${videoId}/revision`}>Revisar candidatos</Link>
+              <Link className="boton secundario" href={`/analisis?proyecto=${proyectoId}&video=${videoId}`}>Ver análisis</Link>
             </div>
           </div>
+        )}
 
-          <div className="tabla-contenedor">
-            <table className="tabla">
-              <thead>
-                <tr>
-                  <th scope="col"><span className="sr-only">Seleccionar</span></th>
-                  <th scope="col">Perfil</th>
-                  <th scope="col">Intervalo</th>
-                  <th scope="col">Etapas del clip</th>
-                  <th scope="col">Puntuación</th>
-                  <th scope="col">Exportación ({ETIQUETA_FORMATO[formato]})</th>
-                  <th scope="col"><span className="sr-only">Acción</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {aceptados.map((candidato) => {
-                  const vigente = exportacionVigente(exportaciones, candidato.id, formato, candidato.limites);
-                  const etapas = etapasDeClip(candidato, exportaciones);
-                  return (
-                    <tr key={candidato.id}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Seleccionar candidato ${formatearTiempoMs(candidato.inicio_ms)}`}
-                          checked={seleccion.has(candidato.id)}
-                          onChange={() => alternar(candidato.id)}
-                          disabled={enviando}
-                        />
-                      </td>
-                      <td>{candidato.perfil}</td>
-                      <td>
-                        {formatearTiempoMs(candidato.limites?.inicio_ms ?? candidato.inicio_ms)} – {formatearTiempoMs(candidato.limites?.fin_ms ?? candidato.fin_ms)}
-                      </td>
-                      <td>
-                        {etapas.map((etapa) => (
-                          <span key={etapa} className={`insignia ${etapa === "exportado" ? "ok" : "neutral"}`}>
-                            {ETIQUETA_ETAPA_CLIP[etapa]}
-                          </span>
-                        ))}
-                      </td>
-                      <td>{candidato.puntuacion.toFixed(1)}</td>
-                      <td>
-                        {vigente === null ? (
-                          <span className="insignia neutral">Sin exportar</span>
-                        ) : (
-                          <span className={`insignia ${claseEstado(vigente)}`}>
-                            {ETIQUETA_ESTADO_EXPORTACION[vigente.estado]}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        {vigente?.estado === "completado" ? (
-                          <a className="boton secundario pequeno" href={urlDescargaExportacion(vigente.id)} download>
-                            Descargar
-                          </a>
-                        ) : (
-                          <button
-                            className="boton secundario pequeno"
-                            type="button"
-                            disabled={enviando || (vigente !== null && vigente.estado !== "fallido" && vigente.estado !== "cancelado")}
-                            onClick={() => void exportarUno(candidato)}
-                          >
-                            {vigente !== null && (vigente.estado === "fallido" || vigente.estado === "cancelado") ? "Reintentar" : "Exportar"}
-                          </button>
-                        )}{" "}
-                        <Link
-                          className="boton secundario pequeno"
-                          href={`/proyectos/${proyectoId}/videos/${videoId}/editor?candidato=${candidato.id}`}
-                        >
-                          Editar
-                        </Link>{" "}
-                        <button
-                          className="boton secundario pequeno"
-                          type="button"
-                          aria-pressed={contenidoAbierto?.id === candidato.id}
-                          onClick={() =>
-                            setContenidoAbierto((actual) => (actual?.id === candidato.id ? null : candidato))
-                          }
-                        >
-                          Contenido
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        {biblioteca !== null && clips.length > 0 && (
+          <>
+            <div className="barra-lote">
+              <div className="segmentado" role="group" aria-label="Formato de la exportación en lote">
+                <button type="button" aria-pressed={lote === "original"} onClick={() => setLote("original")}>Original</button>
+                <button type="button" aria-pressed={lote === "vertical_9_16"} onClick={() => setLote("vertical_9_16")}>Vertical 9:16</button>
+                <button type="button" aria-pressed={lote === "ambos"} onClick={() => setLote("ambos")}>Ambos</button>
+              </div>
+              <button className="boton" type="button" disabled={enviando || seleccion.size === 0} onClick={() => void exportarSeleccion()}>
+                Exportar seleccionados ({seleccion.size})
+              </button>
+              <button className="boton secundario pequeno" type="button" disabled={enviando} onClick={() => setSeleccion(seleccion.size === clips.length ? new Set() : new Set(clips.map((c) => c.id)))}>
+                {seleccion.size === clips.length ? "Quitar la selección" : "Seleccionar todos"}
+              </button>
+            </div>
 
-          {contenidoAbierto !== null && (
-            <PanelContenido
-              key={contenidoAbierto.id}
-              candidatoId={contenidoAbierto.id}
-              etiqueta={formatearTiempoMs(contenidoAbierto.inicio_ms)}
-              onCerrar={() => setContenidoAbierto(null)}
-            />
-          )}
-        </>
-      )}
-
-      <PaquetePublicacion videoId={videoId} seleccion={[...seleccion]} exportaciones={exportaciones} />
-
-      <h3 className="titulo-historial">Exportaciones de este video</h3>
-      {exportaciones.length === 0 ? (
-        <p className="texto-secundario">Todavía no hay exportaciones.</p>
-      ) : (
-        <div className="tabla-contenedor">
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th scope="col">Candidato</th>
-                <th scope="col">Formato</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Duración</th>
-                <th scope="col">Resolución</th>
-                <th scope="col">Archivo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {exportaciones.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    {nombresCandidato.get(e.candidato_id) ?? `#${e.candidato_id}`}
-                    <div className="texto-secundario">
-                      {formatearTiempoMs(e.inicio_ms)} a {formatearTiempoMs(e.fin_ms)}
+            <ul className="clips-exportables">
+              {clips.map((clip) => {
+                const rutas = rutasDeClip(proyectoId, clip);
+                return (
+                  <li key={clip.id} className="clip-exportable" data-marcado={seleccion.has(clip.id) ? "true" : undefined}>
+                    <label className="clip-marca">
+                      <input
+                        type="checkbox"
+                        aria-label={`Seleccionar el clip #${clip.id}`}
+                        checked={seleccion.has(clip.id)}
+                        onChange={() => alternar(clip.id)}
+                        disabled={enviando}
+                      />
+                    </label>
+                    <div className="candidato-miniatura">
+                      {clip.fotograma_ms !== null ? (
+                        // Fotograma del análisis ya guardado: no se abre el video para generar la miniatura.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={urlMiniaturaVideo(clip.video_id, clip.fotograma_ms)} alt="" loading="lazy" decoding="async" />
+                      ) : (
+                        <span className="miniatura-vacia">Sin miniatura</span>
+                      )}
                     </div>
-                  </td>
-                  <td>{ETIQUETA_FORMATO[e.formato]}</td>
-                  <td>
-                    <span className={`insignia ${claseEstado(e)}`}>{ETIQUETA_ESTADO_EXPORTACION[e.estado]}</span>
-                    {e.error !== null && <div className="texto-secundario">{e.error}</div>}
-                  </td>
-                  <td>{formatearDuracionMs(e.duracion_ms)}</td>
-                  <td>{e.ancho !== null && e.alto !== null ? `${e.ancho} x ${e.alto}` : "—"}</td>
-                  <td>
-                    {e.estado === "completado" ? (
-                      <a className="boton secundario pequeno" href={urlDescargaExportacion(e.id)} download>
-                        Descargar
-                      </a>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <div className="clip-datos">
+                      <div className="candidato-linea">
+                        <strong>#{clip.id}</strong>
+                        <span className={`insignia ${CLASE_REVISION[clip.estado_revision]}`}>{ETIQUETA_REVISION[clip.estado_revision]}</span>
+                        {clip.limites.editado && <span className="insignia acento">Editado</span>}
+                      </div>
+                      <span className="texto-secundario">
+                        {formatearTiempoMs(clip.limites.inicio_ms)}–{formatearTiempoMs(clip.limites.fin_ms)} · {formatearDuracion(clip.limites.duracion_ms)}
+                      </span>
+                      <span className="texto-secundario" title={clip.contenido.detalle ?? undefined}>
+                        Contenido: {textoEtapa(clip, "contenido")}
+                      </span>
+                    </div>
+                    <div className="clip-formatos">
+                      {FORMATOS.map((formato) => {
+                        const vigente = exportacionVigente(exportaciones, clip.id, formato, clip.limites);
+                        const otrosLimites = vigente === null && clip.exportacion.formatos[formato] === "otros_limites";
+                        const reintento = vigente !== null && (vigente.estado === "fallido" || vigente.estado === "cancelado");
+                        return (
+                          <div key={formato} className="clip-formato">
+                            <span className="clip-formato-nombre">{ETIQUETA_FORMATO[formato]}</span>
+                            {vigente === null ? (
+                              <span className={`insignia ${otrosLimites ? "aviso" : "neutral"}`}>{otrosLimites ? "Otros límites" : "Sin exportar"}</span>
+                            ) : (
+                              <span className={`insignia ${claseEstado(vigente.estado)}`}>
+                                {ETIQUETA_ESTADO_EXPORTACION[vigente.estado]}
+                                {vigente.estado === "procesando" ? ` ${vigente.progreso} %` : ""}
+                              </span>
+                            )}
+                            {vigente?.estado === "completado" ? (
+                              <a className="boton secundario pequeno" href={urlDescargaExportacion(vigente.id)} download>Descargar</a>
+                            ) : (
+                              <button
+                                className="boton secundario pequeno"
+                                type="button"
+                                disabled={enviando || (vigente !== null && !reintento)}
+                                onClick={() => void exportarUno(clip, formato)}
+                              >
+                                {reintento ? "Reintentar" : "Exportar"}
+                              </button>
+                            )}
+                            {reintento && vigente.error !== null && <span className="mensaje-error clip-formato-error">{vigente.error}</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="candidato-acciones">
+                      <Link className="boton secundario pequeno" href={rutas.editor}>Editar</Link>
+                      <button
+                        className="boton secundario pequeno"
+                        type="button"
+                        aria-pressed={contenidoAbierto?.id === clip.id}
+                        onClick={() => setContenidoAbierto((actual) => (actual?.id === clip.id ? null : clip))}
+                      >
+                        Contenido
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {biblioteca.total > clips.length && (
+              <p className="texto-secundario">
+                Se muestran {clips.length} de {biblioteca.total} clips aceptados. El resto está en la{" "}
+                <Link href={`/biblioteca?proyecto=${proyectoId}&video=${videoId}`}>biblioteca de clips</Link>.
+              </p>
+            )}
+
+            {contenidoAbierto !== null && (
+              <PanelContenido
+                key={contenidoAbierto.id}
+                candidatoId={contenidoAbierto.id}
+                etiqueta={formatearTiempoMs(contenidoAbierto.limites.inicio_ms)}
+                onCerrar={() => setContenidoAbierto(null)}
+              />
+            )}
+          </>
+        )}
+      </section>
+
+      {/* D. Paquetes ZIP */}
+      <section className="modulo-bloque" aria-label="Paquetes de publicación">
+        <PaquetePublicacion videoId={videoId} seleccion={[...seleccion]} exportaciones={exportaciones} onCambio={alCambiarPaquetes} />
+      </section>
+
+      {/* F. Historial */}
+      <section className="modulo-bloque" aria-labelledby="t-exp-historial">
+        <h2 id="t-exp-historial" className="modulo-subtitulo">Historial de exportaciones</h2>
+        <HistorialExportaciones exportaciones={exportaciones} paquetes={paquetes} />
+      </section>
+
+      <nav className="modulo-acciones" aria-label="Otras pantallas">
+        <div className="fila-acciones">
+          <Link className="boton secundario" href={`/analisis?proyecto=${proyectoId}&video=${videoId}`}>Ver análisis</Link>
+          <Link className="boton secundario" href={`/biblioteca?proyecto=${proyectoId}&video=${videoId}`}>Biblioteca de clips</Link>
+          <Link className="boton secundario" href={`/proyectos/${proyectoId}/videos/${videoId}/revision`}>Revisar candidatos</Link>
+          <Link className="boton secundario" href={`/proyectos/${proyectoId}`}>Volver al proyecto</Link>
         </div>
-      )}
-    </section>
+      </nav>
+    </div>
   );
 }
 
-function claseEstado(exportacion: Exportacion | { estado: Exportacion["estado"] }): string {
-  if (exportacion.estado === "completado") return "ok";
-  if (exportacion.estado === "fallido") return "error";
-  if (exportacion.estado === "procesando" || exportacion.estado === "en_cola") return "aviso";
-  return "neutral";
-}
-
-function mensajeDe(error: unknown): string {
-  return error instanceof Error ? error.message : "Error inesperado.";
+/** Lo que muestran las exportaciones ya terminadas de un formato: resolución, fps y tamaño medio reales. */
+function formatoReal(completadas: readonly Exportacion[]): string {
+  if (completadas.length === 0) return "Todavía no hay exportaciones terminadas.";
+  const ultima = completadas.reduce((a, b) => (b.id > a.id ? b : a));
+  const medidas = ultima.ancho !== null && ultima.alto !== null ? `${ultima.ancho} × ${ultima.alto}` : null;
+  const fps = ultima.fps !== null ? `${ultima.fps.toLocaleString("es", { maximumFractionDigits: 2 })} fps` : null;
+  const bytes = completadas.reduce((s, e) => s + (e.archivo_bytes ?? 0), 0);
+  const medio = completadas.length > 0 ? formatearBytes(bytes / completadas.length) : null;
+  return `Última exportación real: ${[medidas, fps].filter(Boolean).join(", ") || "sin datos"}. ${completadas.length} terminadas, ${medio} de media.`;
 }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { PanelVideos } from "@/components/videos/PanelVideos";
+import { VistaProyecto } from "@/components/produccion/VistaProyecto";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -15,7 +15,7 @@ export default async function PaginaProyecto({ params }: Props) {
 
   return (
     <main className="contenedor">
-      <PanelVideos proyectoId={proyectoId} />
+      <VistaProyecto proyectoId={proyectoId} />
     </main>
   );
 }

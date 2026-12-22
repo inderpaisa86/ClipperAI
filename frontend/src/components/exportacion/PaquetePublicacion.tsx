@@ -8,18 +8,19 @@ import { formatearTiempoMs } from "@/components/revision/revision";
 
 /** Intervalo de consulta del estado del paquete (D-010). */
 const INTERVALO_MS = 2000;
-const MAXIMO_HISTORIAL = 5;
 
 type Props = {
   videoId: number;
   /** Candidatos marcados en la tabla de exportación. */
   seleccion: number[];
   exportaciones: Exportacion[];
+  /** Se llama cuando cambia la lista de paquetes, para que la pantalla actualice su resumen. */
+  onCambio?: () => void;
 };
 
 type Alcance = "todos" | "seleccion";
 
-export function PaquetePublicacion({ videoId, seleccion, exportaciones }: Props) {
+export function PaquetePublicacion({ videoId, seleccion, exportaciones, onCambio }: Props) {
   const [alcance, setAlcance] = useState<Alcance>("todos");
   const [previa, setPrevia] = useState<ResumenPaquete | null>(null);
   const [paquetes, setPaquetes] = useState<Paquete[]>([]);
@@ -54,7 +55,8 @@ export function PaquetePublicacion({ videoId, seleccion, exportaciones }: Props)
 
   const recargar = useCallback(async () => {
     setPaquetes(await listarPaquetes(videoId));
-  }, [videoId]);
+    onCambio?.();
+  }, [videoId, onCambio]);
 
   useEffect(() => {
     let activo = true;
@@ -106,7 +108,7 @@ export function PaquetePublicacion({ videoId, seleccion, exportaciones }: Props)
 
   return (
     <section className="paquete-publicacion" aria-labelledby="titulo-paquete">
-      <h3 className="titulo-historial" id="titulo-paquete">Paquete de publicación (ZIP)</h3>
+      <h2 className="modulo-subtitulo" id="titulo-paquete">Paquetes de publicación (ZIP)</h2>
       <p className="texto-secundario">
         Reúne los MP4 exportados, sus textos de publicación por plataforma, los subtítulos disponibles, los metadatos de cada clip, un índice y un README. No incluye candidatos descartados ni
         exportaciones que no hayan terminado.
@@ -229,22 +231,53 @@ export function PaquetePublicacion({ videoId, seleccion, exportaciones }: Props)
               <tr>
                 <th scope="col">Creado</th>
                 <th scope="col">Estado</th>
-                <th scope="col">Clips</th>
+                <th scope="col">Contenido</th>
                 <th scope="col">Archivo</th>
               </tr>
             </thead>
             <tbody>
-              {paquetes.slice(0, MAXIMO_HISTORIAL).map((p) => (
+              {paquetes.map((p) => (
                 <tr key={p.id}>
-                  <td>{new Date(p.creado).toLocaleString("es")}</td>
+                  <td>
+                    #{p.id} · {new Date(p.creado).toLocaleString("es")}
+                    <div className="texto-secundario">
+                      {p.candidatos === null ? "Todos los clips exportados" : `${p.candidatos.length} clips elegidos`}
+                    </div>
+                  </td>
                   <td>
                     <span className={`insignia ${claseEstado(p.estado)}`}>{ETIQUETA_ESTADO_EXPORTACION[p.estado]}</span>
+                    {p.error !== null && <div className="mensaje-error historial-error">{p.error}</div>}
                   </td>
-                  <td>{p.resumen.clips ?? "—"}</td>
+                  <td>
+                    {p.resumen.clips !== undefined ? (
+                      <>
+                        {p.resumen.clips} clips · {p.resumen.archivos_mp4 ?? 0} MP4
+                        {p.resumen.formatos !== undefined && p.resumen.formatos.length > 0 ? ` (${p.resumen.formatos.join(", ")})` : ""}
+                        <div className="texto-secundario">
+                          {p.resumen.textos ?? 0} textos · {p.resumen.subtitulos ?? 0} subtítulos · {p.resumen.archivos_total ?? 0} archivos en el ZIP
+                        </div>
+                        {(p.resumen.omitidos?.length ?? 0) > 0 && (
+                          <details>
+                            <summary className="texto-secundario">No incluidos ({p.resumen.omitidos?.length})</summary>
+                            <ul>
+                              {p.resumen.omitidos?.map((o, indice) => (
+                                <li key={indice} className="texto-secundario">
+                                  {o.inicio_ms !== null ? `Clip ${formatearTiempoMs(o.inicio_ms)}` : `Candidato ${o.candidato_id ?? ""}`}
+                                  {o.formato !== null ? ` (${ETIQUETA_FORMATO[o.formato]})` : ""}: {o.motivo}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td>
                     {p.estado === "completado" ? (
                       <a className="boton secundario pequeno" href={urlDescargaPaquete(p.id)} download>
-                        Descargar
+                        Descargar{p.archivo_bytes !== null ? ` (${formatearTamano(p.archivo_bytes)})` : ""}
                       </a>
                     ) : (
                       "—"

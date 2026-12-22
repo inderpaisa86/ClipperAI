@@ -25,7 +25,10 @@ def biblioteca(
     contenido: bool = False,
     subtitulos: bool = False,
     paquete: bool = False,
-    orden: Literal["id", "duracion", "puntuacion", "modificado", "estado"] = "id",
+    recomendacion: Literal[
+        "muy_prometedor", "prometedor", "requiere_revision", "poco_prometedor", "informacion_insuficiente"
+    ] | None = None,
+    orden: Literal["id", "duracion", "puntuacion", "modificado", "estado", "recomendacion"] = "id",
     direccion: Literal["asc", "desc"] = "asc",
     pagina: int = Query(default=1, ge=1),
     tamano: int = Query(default=service.TAMANO_POR_DEFECTO, ge=1, le=service.TAMANO_MAXIMO),
@@ -41,6 +44,7 @@ def biblioteca(
         contenido=contenido,
         subtitulos=subtitulos,
         paquete=paquete,
+        recomendacion=recomendacion,
     )
     return service.biblioteca(
         conexion,

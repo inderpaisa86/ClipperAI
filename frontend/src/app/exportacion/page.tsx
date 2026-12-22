@@ -1,0 +1,20 @@
+import { VistaModulo } from "@/components/comun/VistaModulo";
+
+type Props = {
+  searchParams: Promise<{ proyecto?: string | string[]; video?: string | string[] }>;
+};
+
+const ENTERO_POSITIVO = /^[1-9]\d{0,9}$/;
+
+export default async function PaginaExportacionGeneral({ searchParams }: Props) {
+  const { proyecto, video } = await searchParams;
+  const entero = (valor: string | string[] | undefined) =>
+    typeof valor === "string" && ENTERO_POSITIVO.test(valor) ? Number(valor) : null;
+  const proyectoId = entero(proyecto);
+  const videoId = proyectoId !== null ? entero(video) : null;
+  return (
+    <main className="contenedor contenedor-modulo">
+      <VistaModulo modulo="exportacion" proyectoId={proyectoId} videoId={videoId} />
+    </main>
+  );
+}

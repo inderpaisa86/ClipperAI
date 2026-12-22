@@ -15,7 +15,7 @@ export default async function PaginaExportacion({ params }: Props) {
   }
 
   return (
-    <main className="contenedor">
+    <main className="contenedor contenedor-modulo">
       <PanelExportacion proyectoId={Number(id)} videoId={Number(videoId)} />
     </main>
   );

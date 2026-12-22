@@ -19,7 +19,9 @@ import { historialDeRevisiones } from "@/lib/api/revision";
 import type { Revision } from "@/lib/api/tipos";
 import {
   CLASE_ETAPA,
+  CLASE_RECOMENDACION,
   CLASE_REVISION,
+  ETIQUETA_RECOMENDACION,
   ETAPAS,
   ETIQUETA_FORMATO_ESTADO,
   ETIQUETA_REVISION,
@@ -44,6 +46,22 @@ type Datos = { preparacion: PreparacionClip; ajuste: AjusteClip; revisiones: Rev
 const NOMBRE_PLATAFORMA = { tiktok: "TikTok", youtube_shorts: "YouTube Shorts", instagram_reels: "Instagram Reels" } as const;
 const NOMBRE_FORMATO = { original: "Original", vertical_9_16: "Vertical 9:16" } as const;
 const ETIQUETA_AJUSTE = { manual: "Manual", sugerencia: "Sugerencia", restaurado: "Restaurado" } as const;
+
+function ExplicacionLista({ titulo, simbolo, textos }: { titulo: string; simbolo: string; textos: string[] }) {
+  if (textos.length === 0) return null;
+  return (
+    <div className="explicacion">
+      <h4>{titulo}</h4>
+      <ul className="lista-compacta">
+        {textos.map((t) => (
+          <li key={t}>
+            <span aria-hidden="true">{simbolo}</span> {t}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /** Vista consolidada de un clip. Lee los endpoints existentes y enlaza al editor y a la preparación de publicación. */
 export function DetalleClip({ proyectoId, clip, prepararAlAbrir, onCerrar, onCambio }: Props) {
@@ -164,6 +182,26 @@ export function DetalleClip({ proyectoId, clip, prepararAlAbrir, onCerrar, onCam
 
         {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
         {datos === null && error === null && <p className="texto-secundario">Cargando el detalle…</p>}
+
+        <section className="detalle-seccion" aria-labelledby="det-recomendacion">
+          <h3 id="det-recomendacion">Recomendación</h3>
+          <p>
+            <span className={`insignia ${CLASE_RECOMENDACION[clip.recomendacion.categoria]}`}>
+              {ETIQUETA_RECOMENDACION[clip.recomendacion.categoria]}
+            </span>{" "}
+            <span className="texto-secundario">
+              Índice orientativo {clip.recomendacion.indice} · confianza {clip.recomendacion.confianza} (cuánta evidencia
+              hay, no si es bueno) · selector {clip.recomendacion.version}
+            </span>
+          </p>
+          <ExplicacionLista titulo="Por qué se recomienda" simbolo="✓" textos={clip.recomendacion.razones} />
+          <ExplicacionLista titulo="Qué reduce su calidad" simbolo="⚠" textos={clip.recomendacion.advertencias} />
+          <ExplicacionLista titulo="Qué no se pudo comprobar" simbolo="?" textos={clip.recomendacion.falta} />
+          <ExplicacionLista titulo="Notas" simbolo="·" textos={clip.recomendacion.notas} />
+          <p>
+            <strong>Siguiente paso:</strong> {clip.recomendacion.siguiente_paso}
+          </p>
+        </section>
 
         <section className="detalle-seccion" aria-labelledby="det-resumen">
           <h3 id="det-resumen">Estado</h3>

@@ -24,6 +24,9 @@ from app.modules.biblioteca import repository
 from app.modules.candidates.service import candidato_a_dict
 from app.modules.contenido import service as contenido
 from app.modules.contexto_visual import service as contexto_visual
+from app.modules.seleccion import criterios as criterios_seleccion
+from app.modules.seleccion import diversidad as diversidad_seleccion
+from app.modules.seleccion import entradas as entradas_seleccion
 from app.modules.exportacion import service as exportaciones
 from app.modules.paquetes import repository as repositorio_paquetes
 from app.modules.paquetes import service as paquetes
@@ -40,7 +43,7 @@ ATENCION = "atencion"
 
 TAMANO_POR_DEFECTO = 24
 TAMANO_MAXIMO = 100
-ORDENES = ("id", "duracion", "puntuacion", "modificado", "estado")
+ORDENES = ("id", "duracion", "puntuacion", "modificado", "estado", "recomendacion")
 ESTADOS_REVISION = ("pendiente", "aceptado", "descartado")
 FLAGS = ("editado", "exportado", "contenido", "subtitulos", "paquete")
 LIMITE_FOTOGRAMAS = 5000
@@ -63,6 +66,7 @@ class Filtros:
     contenido: bool = False
     subtitulos: bool = False
     paquete: bool = False
+    recomendacion: str | None = None
 
 
 def _clips_de_paquete(raiz: RaizDatos, fila: sqlite3.Row) -> frozenset[tuple[int, int, int]] | None:
@@ -231,6 +235,7 @@ def _clips_de_video(conexion: sqlite3.Connection, raiz: RaizDatos, video: sqlite
     datos_paquetes = _paquetes_de_video(conexion, raiz, video_id)
     tiempos = _tiempos_fotogramas(conexion, video_id)
     contextos = contexto_visual.resumen_de_clips(conexion, video_id, lista)
+    puestos = entradas_seleccion.puestos_por_generacion(lista)
 
     clips = []
     for c in lista:
@@ -283,6 +288,15 @@ def _clips_de_video(conexion: sqlite3.Connection, raiz: RaizDatos, video: sqlite
                 ),
                 "modificado": max(f for f in fechas if f is not None),
                 "contexto": _contexto_compacto(contextos, cid),
+                # Evaluación del selector (D-104). Se calcula al leer con datos ya guardados: no hay otra fuente.
+                "recomendacion": criterios_seleccion.evaluar(
+                    entradas_seleccion.entrada(
+                        c,
+                        puestos[cid],
+                        contextos[cid] if contextos is not None else None,
+                        entradas_seleccion.transcripcion_del_clip(conexion, video_id, c),
+                    )
+                ),
             }
         )
     return clips
@@ -296,6 +310,8 @@ def _cumple(clip: dict[str, Any], filtros: Filtros) -> bool:
     if filtros.perfil is not None and clip["perfil_id"] != filtros.perfil:
         return False
     if filtros.buscar is not None and filtros.buscar not in str(clip["id"]):
+        return False
+    if filtros.recomendacion is not None and clip["recomendacion"]["categoria"] != filtros.recomendacion:
         return False
     requisitos = {
         "editado": clip["edicion"]["estado"],
@@ -322,6 +338,8 @@ def _clave_orden(orden: str):
         "modificado": lambda c: (c["modificado"], c["id"]),
         # Ascendente: pendientes primero, luego aceptados con más avance, luego descartados.
         "estado": lambda c: (PRIORIDAD_REVISION[c["estado_revision"]], -_avance(c), c["id"]),
+        # Ascendente: muy prometedores primero (D-104).
+        "recomendacion": diversidad_seleccion.clave_orden,
     }
     return claves[orden]
 
@@ -344,6 +362,10 @@ def indicadores(clips: list[dict[str, Any]]) -> dict[str, int]:
         "requieren_atencion": contar(
             lambda c: any(c[e]["estado"] == ATENCION for e in ("exportacion", "contenido", "paquete"))
         ),
+        "por_recomendacion": {
+            categoria: contar(lambda c, cat=categoria: c["recomendacion"]["categoria"] == cat)
+            for categoria in criterios_seleccion.CATEGORIAS
+        },
     }
 
 
@@ -361,6 +383,8 @@ def biblioteca(
         raise SolicitudInvalida(f"Orden no admitido. Use uno de: {', '.join(ORDENES)}.")
     if filtros.revision is not None and filtros.revision not in ESTADOS_REVISION:
         raise SolicitudInvalida("Estado de revisión no admitido.")
+    if filtros.recomendacion is not None and filtros.recomendacion not in criterios_seleccion.CATEGORIAS:
+        raise SolicitudInvalida("Categoría de recomendación no admitida.")
     if not 1 <= tamano <= TAMANO_MAXIMO:
         raise SolicitudInvalida(f"El tamaño de página debe estar entre 1 y {TAMANO_MAXIMO}.")
     if pagina < 1:

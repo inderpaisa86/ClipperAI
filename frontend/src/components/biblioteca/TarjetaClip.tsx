@@ -8,8 +8,10 @@ import { ETIQUETA_CONTEXTO } from "@/lib/api/contexto";
 import { urlDescargaPaquete } from "@/lib/api/paquetes";
 import {
   CLASE_ETAPA,
+  CLASE_RECOMENDACION,
   CLASE_REVISION,
   ETAPAS,
+  ETIQUETA_RECOMENDACION,
   ETIQUETA_REVISION,
   detalleEtapa,
   rutasDeClip,
@@ -25,10 +27,13 @@ type Props = {
   seleccionado: boolean;
   onVer: () => void;
   onPreparar: () => void;
+  /** Puesto en la selección recomendada (D-104). Solo en esa vista. */
+  puesto?: number;
 };
 
-export function TarjetaClip({ proyectoId, clip, seleccionado, onVer, onPreparar }: Props) {
+export function TarjetaClip({ proyectoId, clip, seleccionado, onVer, onPreparar, puesto }: Props) {
   const rutas = rutasDeClip(proyectoId, clip);
+  const r = clip.recomendacion;
   const aceptado = clip.estado_revision === "aceptado";
   const idTitulo = `clip-${clip.id}`;
 
@@ -48,8 +53,23 @@ export function TarjetaClip({ proyectoId, clip, seleccionado, onVer, onPreparar 
 
       <div className="tarjeta-clip-cuerpo">
         <div className="tarjeta-clip-cabecera">
-          <h3 id={idTitulo}>#{clip.id}</h3>
+          <h3 id={idTitulo}>
+            {puesto !== undefined && <span className="tarjeta-clip-puesto">{puesto}.</span>}#{clip.id}
+          </h3>
           <span className={`insignia ${CLASE_REVISION[clip.estado_revision]}`}>{ETIQUETA_REVISION[clip.estado_revision]}</span>
+        </div>
+        <div className="tarjeta-clip-recomendacion">
+          <span className={`insignia ${CLASE_RECOMENDACION[r.categoria]}`}>{ETIQUETA_RECOMENDACION[r.categoria]}</span>
+          <span className="texto-secundario">
+            índice {r.indice} · confianza {r.confianza}
+          </span>
+          {(r.razones[0] ?? r.falta[0]) !== undefined && (
+            <p className="tarjeta-clip-motivo">
+              {r.razones.length > 0 ? "✓ " : "? "}
+              {r.razones[0] ?? r.falta[0]}
+            </p>
+          )}
+          {r.advertencias[0] !== undefined && <p className="tarjeta-clip-motivo aviso-texto">⚠ {r.advertencias[0]}</p>}
         </div>
         <p className="tarjeta-clip-meta">
           {formatearTiempoMs(clip.limites.inicio_ms)}–{formatearTiempoMs(clip.limites.fin_ms)} · {clip.perfil_id} · puntuación{" "}

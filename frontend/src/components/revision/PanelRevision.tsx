@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorApi } from "@/lib/api/cliente";
 import { listarFotogramasVideo, urlMiniaturaVideo } from "@/lib/api/analisis";
+import { obtenerBiblioteca, type ClipBiblioteca } from "@/lib/api/biblioteca";
+import { CLASE_RECOMENDACION, ETIQUETA_RECOMENDACION } from "@/lib/biblioteca/estado";
 import {
   listarExportaciones,
   solicitarExportacion,
@@ -60,6 +62,8 @@ type Props = {
   /** Generación y candidato que se abren al cargar, si existen. Los usa la biblioteca. */
   generacionInicial?: number | null;
   candidatoInicial?: number | null;
+  /** Se llama tras guardar una decisión, para que el estado de producción se actualice. */
+  alRevisar?: () => void;
 };
 
 type FiltroEstado = "todos" | EstadoRevision;
@@ -67,7 +71,13 @@ type FiltroEstado = "todos" | EstadoRevision;
 /** Intervalo de consulta del estado de las exportaciones (D-010). */
 const INTERVALO_MS = 2000;
 
-export function PanelRevision({ proyectoId, videoId, generacionInicial = null, candidatoInicial = null }: Props) {
+export function PanelRevision({
+  proyectoId,
+  videoId,
+  generacionInicial = null,
+  candidatoInicial = null,
+  alRevisar,
+}: Props) {
   const [video, setVideo] = useState<Video | null>(null);
   const [generaciones, setGeneraciones] = useState<Generacion[] | null>(null);
   const [perfil, setPerfil] = useState<string>("todos");
@@ -91,6 +101,25 @@ export function PanelRevision({ proyectoId, videoId, generacionInicial = null, c
   const [mensajeExport, setMensajeExport] = useState<string | null>(null);
   const reproductor = useRef<HTMLVideoElement | null>(null);
   const controlReproduccion = useRef<EstadoReproduccion | null>(null);
+  // Recomendación del selector (D-104) y gameplay de cada candidato, leídos de la biblioteca (solo lectura).
+  const [recomendaciones, setRecomendaciones] = useState<ReadonlyMap<number, ClipBiblioteca>>(new Map());
+  const [decisiones, setDecisiones] = useState(0);
+
+  useEffect(() => {
+    const control = new AbortController();
+    obtenerBiblioteca(
+      proyectoId,
+      {
+        revision: null, recomendacion: null, banderas: [], videoId, perfil: null, buscar: "",
+        orden: "id", descendente: false, pagina: 1, tamano: 100,
+      },
+      control.signal,
+    )
+      .then((r) => setRecomendaciones(new Map(r.clips.map((c) => [c.id, c]))))
+      // Sin estos datos la revisión sigue funcionando; solo no se muestra la línea de recomendación.
+      .catch(() => undefined);
+    return () => control.abort();
+  }, [proyectoId, videoId, decisiones]);
 
   // --- Carga inicial: video, generaciones, fotogramas para miniaturas y exportaciones --------------
   useEffect(() => {
@@ -164,6 +193,7 @@ export function PanelRevision({ proyectoId, videoId, generacionInicial = null, c
       ? seleccion.id
       : (porDefecto?.id ?? null);
   const seleccionado = candidatos?.find((c) => c.id === seleccionadoId) ?? null;
+  const recomendacionSeleccionada = seleccionado !== null ? recomendaciones.get(seleccionado.id) : undefined;
 
   const elegir = useCallback(
     (id: number) => {
@@ -284,6 +314,8 @@ export function PanelRevision({ proyectoId, videoId, generacionInicial = null, c
         if (generacionId !== null) setCargados({ generacionId, lista: actualizados });
         setHistorialCargado({ candidatoId: seleccionado.id, lista: [...historial, resultado.revision] });
         setComentario("");
+        setDecisiones((n) => n + 1);
+        alRevisar?.();
         setGeneraciones((actuales) =>
           (actuales ?? []).map((g) => (g.id === generacionId ? { ...g, revision: contarRevision(actualizados) } : g)),
         );
@@ -305,7 +337,7 @@ export function PanelRevision({ proyectoId, videoId, generacionInicial = null, c
         setGuardando(false);
       }
     },
-    [candidatos, comentario, elegir, generacionId, guardando, historial, orden, seleccionado],
+    [alRevisar, candidatos, comentario, elegir, generacionId, guardando, historial, orden, seleccionado],
   );
 
   // --- Teclado -------------------------------------------------------------------------------------
@@ -498,6 +530,19 @@ export function PanelRevision({ proyectoId, videoId, generacionInicial = null, c
                 <span className={`chip-estado grande ${seleccionado.estado_revision}`}>
                   {ETIQUETA_ESTADO[seleccionado.estado_revision]}
                 </span>
+                {recomendacionSeleccionada !== undefined && (
+                  <div className="recomendacion-revision" data-categoria={recomendacionSeleccionada.recomendacion.categoria}>
+                    <span className={`insignia ${CLASE_RECOMENDACION[recomendacionSeleccionada.recomendacion.categoria]}`}>
+                      {ETIQUETA_RECOMENDACION[recomendacionSeleccionada.recomendacion.categoria]}
+                    </span>
+                    <span className="texto-secundario">
+                      Índice {recomendacionSeleccionada.recomendacion.indice} ·{" "}
+                      {recomendacionSeleccionada.contexto?.disponible
+                        ? `${Math.round(recomendacionSeleccionada.contexto.fraccion_gameplay * 100)} % gameplay`
+                        : "gameplay sin analizar"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="acciones-revision">

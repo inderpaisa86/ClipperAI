@@ -40,10 +40,10 @@ const SECCIONES: readonly Seccion[] = [
     ],
   },
   {
-    titulo: "Próximamente",
+    titulo: "Producción",
     enlaces: [
-      { etiqueta: "Análisis", href: null, icono: IconoAnalisis },
-      { etiqueta: "Exportación", href: null, icono: IconoExportacion },
+      { etiqueta: "Análisis", href: "/analisis", icono: IconoAnalisis },
+      { etiqueta: "Exportación", href: "/exportacion", icono: IconoExportacion },
     ],
   },
 ];
@@ -111,6 +111,11 @@ export function Cabecera({ compacto, onAlternarCompacto, movilAbierto, onCerrarM
 
               const href = enlace.href;
               const activo = href === "/" ? ruta === "/" : ruta?.startsWith(href) === true;
+              // Análisis y Exportación abren el video que ya se está viendo, si la ruta lo indica.
+              const destino =
+                (href === "/analisis" || href === "/exportacion") && contexto.proyectoId !== null && contexto.videoId !== null
+                  ? `${href}?proyecto=${contexto.proyectoId}&video=${contexto.videoId}`
+                  : href;
               const conSubmenu = href === "/proyectos" && contexto.enlacesProyecto.length > 0;
               const submenuVisible = conSubmenu && !submenuCerrado;
 
@@ -118,7 +123,7 @@ export function Cabecera({ compacto, onAlternarCompacto, movilAbierto, onCerrarM
                 <li key={enlace.etiqueta}>
                   <div className="opcion-fila">
                     <Link
-                      href={href}
+                      href={destino}
                       className="opcion"
                       aria-current={activo && !conSubmenu ? "page" : undefined}
                       data-activo={activo ? "true" : undefined}

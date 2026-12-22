@@ -1,4 +1,11 @@
-import type { Bandera, ClipBiblioteca, EstadoEtapa, EstadoFormato, OrdenBiblioteca } from "@/lib/api/biblioteca";
+import type {
+  Bandera,
+  CategoriaRecomendacion,
+  ClipBiblioteca,
+  EstadoEtapa,
+  EstadoFormato,
+  OrdenBiblioteca,
+} from "@/lib/api/biblioteca";
 import type { EstadoRevision } from "@/lib/api/tipos";
 
 /** Textos y clases de estado de la biblioteca. Solo traducen lo que calcula el backend: no deducen estados. */
@@ -78,7 +85,33 @@ export const BANDERAS: readonly { id: Bandera; nombre: string }[] = [
   { id: "paquete", nombre: "Con paquete" },
 ];
 
+export const ETIQUETA_RECOMENDACION: Readonly<Record<CategoriaRecomendacion, string>> = {
+  muy_prometedor: "Muy prometedor",
+  prometedor: "Prometedor",
+  requiere_revision: "Requiere revisión",
+  poco_prometedor: "Poco prometedor",
+  informacion_insuficiente: "Información insuficiente",
+};
+
+/** Clase de `.insignia`. Verde lo recomendado, amarillo lo dudoso, rojo lo poco prometedor, gris si falta información. */
+export const CLASE_RECOMENDACION: Readonly<Record<CategoriaRecomendacion, string>> = {
+  muy_prometedor: "ok",
+  prometedor: "ok",
+  requiere_revision: "aviso",
+  poco_prometedor: "error",
+  informacion_insuficiente: "neutral",
+};
+
+export const CATEGORIAS_RECOMENDACION: readonly CategoriaRecomendacion[] = [
+  "muy_prometedor",
+  "prometedor",
+  "requiere_revision",
+  "poco_prometedor",
+  "informacion_insuficiente",
+];
+
 export const ORDENES: readonly { id: OrdenBiblioteca; nombre: string }[] = [
+  { id: "recomendacion", nombre: "Recomendación" },
   { id: "estado", nombre: "Estado" },
   { id: "puntuacion", nombre: "Puntuación" },
   { id: "duracion", nombre: "Duración" },

@@ -366,13 +366,47 @@ def persistir(
         raise
     return gen_id
 
-def crear(conexion: sqlite3.Connection, video_id: int, perfil_id: str, perfiles: dict[str, Perfil]) -> int:
-    """Encola una generación. Valida el video, el perfil y que los análisis estén completos."""
+def trabajo_activo(conexion: sqlite3.Connection, video_id: int, perfil_id: str | None = None) -> int | None:
+    """Id del trabajo de generación en cola o en curso del video (y del perfil, si se indica)."""
+    for fila in repository.trabajos_generacion_de_video(conexion, TIPO_TRABAJO, video_id, perfil_id):
+        if fila["estado"] in ESTADOS_TRABAJO_ACTIVO:
+            return int(fila["id"])
+    return None
+
+
+def _exigir_analisis_completo_o_en_curso(conexion: sqlite3.Connection, video_id: int) -> None:
+    """Para encolar una generación detrás de un análisis que aún corre (D-105). La cola ejecuta los trabajos de uno
+    en uno y por orden de id, así que la generación se ejecuta después del análisis. Si el análisis falla, la
+    generación falla al calcular con el mensaje de qué análisis falta."""
+    estados = {a.analizador: a.estado for a in analisis.listar_analisis(conexion, video_id)}
+    for identificador in ("audio", "video"):
+        if estados.get(identificador) not in ("completado", "en_curso"):
+            raise Conflicto(f"El análisis de {identificador} no está completo ni en curso.")
+
+
+def crear(
+    conexion: sqlite3.Connection,
+    video_id: int,
+    perfil_id: str,
+    perfiles: dict[str, Perfil],
+    esperar_analisis: bool = False,
+) -> int:
+    """Encola una generación. Valida el video, el perfil y que los análisis estén completos.
+
+    Si ya hay una generación en cola o en curso para el mismo video y perfil, devuelve ese trabajo en lugar de crear
+    otro (D-105). Con `esperar_analisis` admite análisis todavía en curso.
+    """
     if not videos.existe(conexion, video_id):
         raise NoEncontrado("El video no existe.")
     if perfil_id not in perfiles:
         raise NoEncontrado("El perfil no existe.")
-    analisis.entradas_para_scoring(conexion, video_id)
+    activo = trabajo_activo(conexion, video_id, perfil_id)
+    if activo is not None:
+        return activo
+    if esperar_analisis:
+        _exigir_analisis_completo_o_en_curso(conexion, video_id)
+    else:
+        analisis.entradas_para_scoring(conexion, video_id)
     duracion_ms = videos.datos_para_analisis(conexion, video_id).duracion_ms or 0
     if duracion_ms <= 0:
         raise SolicitudInvalida("No se conoce la duración del video.")

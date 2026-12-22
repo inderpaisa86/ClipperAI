@@ -4,35 +4,38 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { DetalleClip } from "@/components/biblioteca/DetalleClip";
+import { SeleccionRecomendada } from "@/components/biblioteca/SeleccionRecomendada";
 import { TarjetaClip } from "@/components/biblioteca/TarjetaClip";
 import {
   obtenerBiblioteca,
   type Bandera,
+  type ClipBiblioteca,
   type ConsultaBiblioteca,
   type IndicadoresBiblioteca,
   type RespuestaBiblioteca,
 } from "@/lib/api/biblioteca";
 import { listarProyectos } from "@/lib/api/proyectos";
 import type { EstadoRevision, Proyecto } from "@/lib/api/tipos";
-import { BANDERAS, ORDENES } from "@/lib/biblioteca/estado";
+import { BANDERAS, CATEGORIAS_RECOMENDACION, ETIQUETA_RECOMENDACION, ORDENES } from "@/lib/biblioteca/estado";
 
 const TAMANO_PAGINA = 24;
 const ESPERA_BUSQUEDA_MS = 300;
 
 const CONSULTA_INICIAL: ConsultaBiblioteca = {
   revision: null,
+  recomendacion: null,
   banderas: [],
   videoId: null,
   perfil: null,
   buscar: "",
-  orden: "estado",
+  orden: "recomendacion",
   descendente: false,
   pagina: 1,
   tamano: TAMANO_PAGINA,
 };
 
 type Indicador = {
-  clave: keyof IndicadoresBiblioteca;
+  clave: Exclude<keyof IndicadoresBiblioteca, "por_recomendacion">;
   nombre: string;
   /** Filtro que aplica al pulsarlo. */
   revision?: EstadoRevision;
@@ -57,17 +60,19 @@ const REVISIONES: readonly { id: EstadoRevision | null; nombre: string }[] = [
   { id: "descartado", nombre: "Descartados" },
 ];
 
-type Props = { proyectoInicial: number | null };
+type Props = { proyectoInicial: number | null; videoInicial?: number | null };
 
-export function PanelBiblioteca({ proyectoInicial }: Props) {
+export function PanelBiblioteca({ proyectoInicial, videoInicial = null }: Props) {
   const router = useRouter();
   const [proyectos, setProyectos] = useState<Proyecto[] | null>(null);
   const [proyectoId, setProyectoId] = useState<number | null>(proyectoInicial);
-  const [consulta, setConsulta] = useState<ConsultaBiblioteca>(CONSULTA_INICIAL);
+  const [consulta, setConsulta] = useState<ConsultaBiblioteca>({ ...CONSULTA_INICIAL, videoId: videoInicial });
   const [busqueda, setBusqueda] = useState("");
   const [respuesta, setRespuesta] = useState<{ clave: string; datos: RespuestaBiblioteca } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [detalle, setDetalle] = useState<{ id: number; preparar: boolean } | null>(null);
+  const [detalle, setDetalle] = useState<{ id: number; preparar: boolean; clip?: ClipBiblioteca } | null>(null);
+  // La biblioteca abre en la selección recomendada (D-104); "Todos los candidatos" conserva la vista anterior.
+  const [vista, setVista] = useState<"seleccion" | "todos">("seleccion");
   const [version, setVersion] = useState(0);
   // Clave de lo que se pide ahora. Mientras no llegue su respuesta se sigue mostrando la anterior, marcada como
   // "Actualizando", sin bloquear la pantalla.
@@ -140,10 +145,16 @@ export function PanelBiblioteca({ proyectoInicial }: Props) {
     else cambiar({ revision: null, banderas: [] });
   };
   const hayFiltros =
-    consulta.revision !== null || consulta.banderas.length > 0 || consulta.videoId !== null || consulta.perfil !== null || busqueda !== "";
+    consulta.revision !== null ||
+    consulta.recomendacion !== null ||
+    consulta.banderas.length > 0 ||
+    consulta.videoId !== null ||
+    consulta.perfil !== null ||
+    busqueda !== "";
 
+  // El detalle puede abrirse desde la selección recomendada, con un clip que no está en la página actual.
   const clipDetalle = useMemo(
-    () => (detalle === null ? null : (datos?.clips.find((c) => c.id === detalle.id) ?? null)),
+    () => (detalle === null ? null : (datos?.clips.find((c) => c.id === detalle.id) ?? detalle.clip ?? null)),
     [datos, detalle],
   );
   const cerrarDetalle = useCallback(() => setDetalle(null), []);
@@ -214,7 +225,55 @@ export function PanelBiblioteca({ proyectoInicial }: Props) {
             </p>
           )}
 
+          <div className="segmentado vista-biblioteca" role="group" aria-label="Vista">
+            <button type="button" aria-pressed={vista === "seleccion"} onClick={() => setVista("seleccion")}>
+              Selección recomendada
+            </button>
+            <button type="button" aria-pressed={vista === "todos"} onClick={() => setVista("todos")}>
+              Todos los candidatos
+            </button>
+          </div>
+
+          {vista === "seleccion" && consulta.videoId !== null && (
+            // La vista recomendada no muestra los filtros: si llegó filtrada por video (D-105), se dice y se puede quitar.
+            <p className="texto-secundario filtro-video-activo" role="status">
+              Solo el video <strong>{datos.videos.find((v) => v.id === consulta.videoId)?.nombre ?? consulta.videoId}</strong>.{" "}
+              <button type="button" className="boton secundario pequeno" onClick={() => cambiar({ videoId: null })}>
+                Ver todos los videos
+              </button>
+            </p>
+          )}
+          {vista === "seleccion" ? (
+            <SeleccionRecomendada
+              proyectoId={datos.proyecto.id}
+              videoId={consulta.videoId}
+              version={version}
+              seleccionadoId={detalle?.id ?? null}
+              onVer={(clip) => setDetalle({ id: clip.id, preparar: false, clip })}
+              onPreparar={(clip) => setDetalle({ id: clip.id, preparar: true, clip })}
+            />
+          ) : (
+          <>
           <div className="biblioteca-filtros" role="search" aria-label="Filtros de la biblioteca">
+            <div className="segmentado" role="group" aria-label="Recomendación">
+              <button
+                type="button"
+                aria-pressed={consulta.recomendacion === null}
+                onClick={() => cambiar({ recomendacion: null })}
+              >
+                Todas
+              </button>
+              {CATEGORIAS_RECOMENDACION.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={consulta.recomendacion === c}
+                  onClick={() => cambiar({ recomendacion: c })}
+                >
+                  {ETIQUETA_RECOMENDACION[c]} ({datos.indicadores.por_recomendacion[c]})
+                </button>
+              ))}
+            </div>
             <div className="segmentado" role="group" aria-label="Estado de revisión">
               {REVISIONES.map((r) => (
                 <button
@@ -366,6 +425,8 @@ export function PanelBiblioteca({ proyectoInicial }: Props) {
                 Siguiente
               </button>
             </nav>
+          )}
+          </>
           )}
         </>
       )}

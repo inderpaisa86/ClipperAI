@@ -73,6 +73,8 @@ def test_estados_de_cada_clip_salen_de_los_datos_reales(cliente, escenario):
 def test_indicadores_cuentan_cada_candidato_una_vez(cliente, escenario):
     _agregar_pendiente(escenario)
     datos = _biblioteca(cliente, _proyecto(escenario))
+    por_recomendacion = datos["indicadores"].pop("por_recomendacion")  # D-104: una categoría por candidato.
+    assert sum(por_recomendacion.values()) == 5
     assert datos["indicadores"] == {
         "total": 5,
         "pendientes": 1,

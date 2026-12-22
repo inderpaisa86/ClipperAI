@@ -34,6 +34,29 @@ export type ClipBiblioteca = {
   modificado: string;
   /** Contexto visual del clip con sus límites vigentes (D-103). `disponible: false` si el video no está analizado. */
   contexto?: ResumenContextoClip;
+  /** Evaluación del selector inteligente (D-104). Se calcula al leer con datos ya guardados. */
+  recomendacion: Recomendacion;
+};
+
+export type CategoriaRecomendacion =
+  | "muy_prometedor"
+  | "prometedor"
+  | "requiere_revision"
+  | "poco_prometedor"
+  | "informacion_insuficiente";
+
+export type Recomendacion = {
+  version: string;
+  categoria: CategoriaRecomendacion;
+  /** Índice orientativo 0-100 en pasos de 5: sirve para ordenar, no es una medida precisa. */
+  indice: number;
+  /** Cuánta evidencia hay, no si el clip es bueno. */
+  confianza: "baja" | "media" | "alta";
+  razones: string[];
+  advertencias: string[];
+  falta: string[];
+  notas: string[];
+  siguiente_paso: string;
 };
 
 export type ResumenContextoClip =
@@ -58,6 +81,7 @@ export type IndicadoresBiblioteca = {
   con_subtitulos: number;
   con_paquete: number;
   requieren_atencion: number;
+  por_recomendacion: Record<CategoriaRecomendacion, number>;
 };
 
 export type RespuestaBiblioteca = {
@@ -74,11 +98,12 @@ export type RespuestaBiblioteca = {
   clips: ClipBiblioteca[];
 };
 
-export type OrdenBiblioteca = "id" | "duracion" | "puntuacion" | "modificado" | "estado";
+export type OrdenBiblioteca = "id" | "duracion" | "puntuacion" | "modificado" | "estado" | "recomendacion";
 export type Bandera = "editado" | "exportado" | "contenido" | "subtitulos" | "paquete";
 
 export type ConsultaBiblioteca = {
   revision: EstadoRevision | null;
+  recomendacion: CategoriaRecomendacion | null;
   banderas: Bandera[];
   videoId: number | null;
   perfil: string | null;
@@ -93,6 +118,7 @@ export type ConsultaBiblioteca = {
 export function parametrosBiblioteca(consulta: ConsultaBiblioteca): string {
   const p = new URLSearchParams();
   if (consulta.revision !== null) p.set("revision", consulta.revision);
+  if (consulta.recomendacion !== null) p.set("recomendacion", consulta.recomendacion);
   for (const bandera of consulta.banderas) p.set(bandera, "true");
   if (consulta.videoId !== null) p.set("video_id", String(consulta.videoId));
   if (consulta.perfil !== null) p.set("perfil", consulta.perfil);
@@ -104,6 +130,35 @@ export function parametrosBiblioteca(consulta: ConsultaBiblioteca): string {
   p.set("pagina", String(consulta.pagina));
   p.set("tamano", String(consulta.tamano));
   return p.toString();
+}
+
+export type ElegidoSeleccion = {
+  puesto: number;
+  id: number;
+  /** Por qué va por encima del siguiente de la selección. Null en el último. */
+  comparacion: string | null;
+  alternativas: { id: number; relacion: "mismo_momento" | "cercano"; categoria: CategoriaRecomendacion; indice: number; motivo: string }[];
+  clip: ClipBiblioteca;
+};
+
+export type RespuestaSeleccion = {
+  proyecto: { id: number; nombre: string };
+  version_selector: string;
+  candidatos_evaluados: number;
+  por_categoria: Record<CategoriaRecomendacion, number>;
+  milisegundos: number;
+  seleccion: ElegidoSeleccion[];
+  para_revisar: ClipBiblioteca[];
+  fuera_por_tramo: number[];
+  /** Presente si hay menos de 5 recomendados: no se rellena con candidatos peores. */
+  aviso: string | null;
+};
+
+/** Selección diversa recomendada (D-104). `maximo` entre 1 y 50. */
+export function obtenerSeleccion(proyectoId: number, maximo: number, videoId: number | null, signal?: AbortSignal): Promise<RespuestaSeleccion> {
+  const p = new URLSearchParams({ maximo: String(maximo) });
+  if (videoId !== null) p.set("video_id", String(videoId));
+  return solicitarApi<RespuestaSeleccion>(`proyectos/${proyectoId}/seleccion?${p.toString()}`, { signal });
 }
 
 export function obtenerBiblioteca(
