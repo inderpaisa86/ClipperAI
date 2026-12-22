@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { InformePrecision } from "@/components/analisis/InformePrecision";
 import { ListaCandidatos } from "@/components/analisis/ListaCandidatos";
 import { SelectorVideo } from "@/components/comun/SelectorVideo";
 import { FlujoPublicacion } from "@/components/flujo/FlujoPublicacion";
@@ -431,6 +432,8 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
           </section>
         </>
       )}
+
+      <InformePrecision />
 
       {/* E. Acciones */}
       <nav className="modulo-acciones" aria-label="Siguientes pasos">

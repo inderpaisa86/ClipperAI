@@ -3928,3 +3928,18 @@ kbd {
   max-width: 100%;
   overflow-x: auto;
 }
+.informe-precision summary {
+  cursor: pointer;
+}
+
+.informe-precision[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.informe-precision .mensaje-aviso {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--aviso);
+  background: var(--superficie-elevada);
+  font-size: 0.85rem;
+}
