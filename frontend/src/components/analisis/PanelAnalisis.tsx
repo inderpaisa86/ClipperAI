@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { InformePrecision } from "@/components/analisis/InformePrecision";
 import { ListaCandidatos } from "@/components/analisis/ListaCandidatos";
 import { SelectorVideo } from "@/components/comun/SelectorVideo";
 import { FlujoPublicacion } from "@/components/flujo/FlujoPublicacion";
+import { FormularioProcesar } from "@/components/procesamiento/FormularioProcesar";
 import { formatearDuracion, formatearFps, formatearResolucion, formatearFecha } from "@/components/videos/formato";
 import { formatearDuracion as formatearDuracionClip } from "@/lib/editor/tiempo";
 import { obtenerBiblioteca, type RespuestaBiblioteca } from "@/lib/api/biblioteca";
 import { obtenerContextoVideo, ETIQUETA_CONTEXTO, type CategoriaContexto, type ContextoVideo } from "@/lib/api/contexto";
 import { listarAnalisis } from "@/lib/api/inicio";
-import { listarPerfiles, type PerfilDisponible } from "@/lib/api/procesamiento";
-import { obtenerProduccion, procesarVideo, type VideoProduccion } from "@/lib/api/produccion";
+import { obtenerProduccion, type VideoProduccion } from "@/lib/api/produccion";
 import type { Analisis, Video } from "@/lib/api/tipos";
 import { obtenerVideo } from "@/lib/api/videos";
 import {
@@ -27,7 +28,6 @@ import {
 } from "@/lib/analisis/resumen";
 import { CATEGORIAS_RECOMENDACION, CLASE_RECOMENDACION, ETIQUETA_RECOMENDACION } from "@/lib/biblioteca/estado";
 import { guardarUltimoVideo } from "@/lib/navegacion/ultimoVideo";
-import { perfilPorDefecto } from "@/lib/procesamiento/estado";
 
 /** Intervalo de consulta mientras haya trabajos en curso (D-010). */
 const INTERVALO_MS = 2000;
@@ -56,12 +56,7 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
   const [biblioteca, setBiblioteca] = useState<RespuestaBiblioteca | null>(null);
   const [contexto, setContexto] = useState<ContextoVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [perfiles, setPerfiles] = useState<PerfilDisponible[]>([]);
-  const [perfilId, setPerfilId] = useState("");
-  const [conContexto, setConContexto] = useState(true);
-  const [conTranscripcion, setConTranscripcion] = useState(true);
-  const [procesando, setProcesando] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const router = useRouter();
 
   const cargarBasicos = useCallback(
     () =>
@@ -92,15 +87,6 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
   useEffect(() => {
     if (cargado) guardarUltimoVideo({ proyectoId, videoId });
   }, [cargado, proyectoId, videoId]);
-
-  useEffect(() => {
-    listarPerfiles()
-      .then((lista) => {
-        setPerfiles(lista);
-        setPerfilId((actual) => actual || perfilPorDefecto(lista.map((p) => p.id)));
-      })
-      .catch(() => undefined);
-  }, []);
 
   const enCurso = (basicos?.produccion.en_curso.length ?? 0) > 0;
   useEffect(() => {
@@ -146,27 +132,6 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
     return () => control.abort();
   }, [huella, proyectoId, videoId]);
 
-  async function procesar() {
-    if (perfilId === "") return;
-    setProcesando(true);
-    setAviso(null);
-    try {
-      const r = await procesarVideo(videoId, perfilId, { contexto_visual: conContexto, transcripcion: conTranscripcion });
-      const nuevos = r.pasos.filter((p) => p.accion === "iniciado").length;
-      const errores = r.pasos.filter((p) => p.accion === "error").map((p) => `${p.paso}: ${p.detalle ?? "error"}`);
-      setAviso(
-        [nuevos > 0 ? `${nuevos} etapas en cola.` : "No había nada nuevo que encolar.", errores.length > 0 ? `No se pudo iniciar ${errores.join("; ")}.` : ""]
-          .filter(Boolean)
-          .join(" "),
-      );
-      await cargarBasicos();
-    } catch (e) {
-      setError(mensajeDe(e));
-    } finally {
-      setProcesando(false);
-    }
-  }
-
   const etapas = useMemo(
     () =>
       basicos === null
@@ -209,7 +174,7 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
         <SelectorVideo modulo="analisis" proyectoId={proyectoId} videoId={videoId} />
       </header>
 
-      <FlujoPublicacion videoId={videoId} compacto refresco={produccion.etapas.filter((e) => e.estado === "completado").length} />
+      <FlujoPublicacion videoId={videoId} proyectoId={proyectoId} compacto refresco={produccion.etapas.filter((e) => e.estado === "completado").length} />
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
 
@@ -243,7 +208,11 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
       <section className="modulo-bloque" aria-labelledby="t-progreso">
         <div className="modulo-bloque-cabecera">
           <h2 id="t-progreso" className="modulo-subtitulo">Procesamiento</h2>
-          {enCurso && <span className="insignia aviso" role="status">Se actualiza cada 2 s</span>}
+          {enCurso && (
+            <Link className="boton pequeno" href={`/procesamiento?proyecto=${proyectoId}&video=${videoId}`}>
+              Ver el procesamiento en vivo
+            </Link>
+          )}
         </div>
         <ol className="pipeline" aria-label="Etapas del análisis">
           {etapas.map((etapa, indice) => (
@@ -270,30 +239,13 @@ export function PanelAnalisis({ proyectoId, videoId }: Props) {
         </ol>
 
         {(sinAnalizar || hayPorHacer) && (
-          <div className="modulo-procesar">
-            <label>
-              <span>Perfil</span>
-              <select value={perfilId} onChange={(e) => setPerfilId(e.target.value)} disabled={procesando || perfiles.length === 0}>
-                {perfiles.map((p) => (
-                  <option key={p.id} value={p.id}>{p.nombre} {p.version}</option>
-                ))}
-              </select>
-            </label>
-            <label className="casilla">
-              <input type="checkbox" checked={conContexto} onChange={(e) => setConContexto(e.target.checked)} disabled={procesando} />
-              Contexto visual
-            </label>
-            <label className="casilla">
-              <input type="checkbox" checked={conTranscripcion} onChange={(e) => setConTranscripcion(e.target.checked)} disabled={procesando} />
-              Transcripción
-            </label>
-            <button type="button" className="boton" disabled={procesando || perfilId === "" || !video.disponible || enCurso} onClick={() => void procesar()}>
-              {procesando ? "Encolando…" : sinAnalizar ? "Analizar video" : "Completar lo que falta"}
-            </button>
-            <p className="texto-secundario">Lo que ya está hecho o en curso no se repite. Corre en segundo plano: puede salir de esta pantalla.</p>
-          </div>
+          <FormularioProcesar
+            videoId={videoId}
+            deshabilitado={!video.disponible || enCurso}
+            etiqueta={sinAnalizar ? "Analizar video" : "Completar lo que falta"}
+            alIniciar={() => router.push(`/procesamiento?proyecto=${proyectoId}&video=${videoId}`)}
+          />
         )}
-        {aviso !== null && <p className="texto-secundario" role="status">{aviso}</p>}
       </section>
 
       {/* C. Resultados */}

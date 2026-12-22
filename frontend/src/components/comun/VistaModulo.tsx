@@ -5,24 +5,28 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { PanelAnalisis } from "@/components/analisis/PanelAnalisis";
+import { PantallaContenido } from "@/components/contenido/PantallaContenido";
 import { PanelExportacion } from "@/components/exportacion/PanelExportacion";
+import { PantallaProcesamiento } from "@/components/procesamiento/PantallaProcesamiento";
 import { listarProyectos } from "@/lib/api/proyectos";
 import { listarVideos } from "@/lib/api/videos";
 import { leerUltimoVideo } from "@/lib/navegacion/ultimoVideo";
 
 type Props = {
-  modulo: "analisis" | "exportacion";
+  modulo: "analisis" | "exportacion" | "procesamiento" | "contenido";
   proyectoId: number | null;
   videoId: number | null;
+  /** Solo en Contenido: clip que se abre al entrar. */
+  clipId?: number | null;
 };
 
-const TITULO = { analisis: "Análisis", exportacion: "Exportación" } as const;
+const TITULO = { analisis: "Análisis", exportacion: "Exportación", procesamiento: "Procesamiento", contenido: "Contenido" } as const;
 
 /**
  * Entrada de los módulos Análisis y Exportación desde el menú. Si la URL no indica proyecto y video, abre el más
  * reciente que tenga videos; no guarda ninguna preferencia ni inventa datos.
  */
-export function VistaModulo({ modulo, proyectoId, videoId }: Props) {
+export function VistaModulo({ modulo, proyectoId, videoId, clipId = null }: Props) {
   const router = useRouter();
   const [vacio, setVacio] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,8 @@ export function VistaModulo({ modulo, proyectoId, videoId }: Props) {
   }, [completo, proyectoId, modulo, router]);
 
   if (completo) {
+    if (modulo === "contenido") return <PantallaContenido key={videoId} proyectoId={proyectoId} videoId={videoId} clipInicial={clipId} />;
+    if (modulo === "procesamiento") return <PantallaProcesamiento key={videoId} proyectoId={proyectoId} videoId={videoId} />;
     return modulo === "analisis" ? (
       <PanelAnalisis key={videoId} proyectoId={proyectoId} videoId={videoId} />
     ) : (
@@ -87,9 +93,9 @@ export function VistaModulo({ modulo, proyectoId, videoId }: Props) {
           {proyectoId === null
             ? "Todavía no hay videos importados."
             : "Este proyecto todavía no tiene videos."}{" "}
-          {modulo === "analisis"
-            ? "Importe un video y ClipperAI analizará su audio y su imagen para proponer candidatos."
-            : "Importe, analice y revise un video para poder exportar sus clips."}
+          {modulo === "exportacion"
+            ? "Importe, analice y revise un video para poder exportar sus clips."
+            : "Importe un video y ClipperAI analizará su audio y su imagen para proponer candidatos."}
         </p>
         <Link className="boton" href={proyectoId === null ? "/proyectos" : `/proyectos/${proyectoId}`}>
           {proyectoId === null ? "Ir a proyectos" : "Importar un video"}

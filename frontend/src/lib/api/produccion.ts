@@ -25,6 +25,8 @@ export type EtapaProduccion = {
   /** Hay un resultado utilizable aunque se esté calculando otro. */
   resultado: boolean;
   progreso: number | null;
+  /** Con "en_progreso": el trabajo espera en la cola y todavía no se ejecuta. Opcional: respuestas anteriores no lo incluyen. */
+  en_cola?: boolean;
 };
 
 export type DestinoAccion = "procesar" | "seleccion" | "revision" | "editor" | "exportacion" | "biblioteca";

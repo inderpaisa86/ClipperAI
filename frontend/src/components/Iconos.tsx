@@ -37,6 +37,10 @@ export function IconoOnda() {
   return <Svg><path d="M3 12h2l2-6 3 12 3-9 2 5 2-2h4" /></Svg>;
 }
 
+export function IconoTexto() {
+  return <Svg><path d="M5 5h14" /><path d="M5 10h14" /><path d="M5 15h9" /><path d="M5 20h6" /></Svg>;
+}
+
 export function IconoAnalisis() {
   return <Svg><path d="M3 12h2l2-6 3 12 3-9 2 5 2-2h4" /></Svg>;
 }

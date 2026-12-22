@@ -13,8 +13,10 @@ import {
   IconoCerrar,
   IconoExportacion,
   IconoInicio,
+  IconoOnda,
   IconoPanelLateral,
   IconoProyectos,
+  IconoTexto,
   LogoClipperAI,
 } from "./Iconos";
 
@@ -42,7 +44,9 @@ const SECCIONES: readonly Seccion[] = [
   {
     titulo: "Producción",
     enlaces: [
+      { etiqueta: "Procesamiento", href: "/procesamiento", icono: IconoOnda },
       { etiqueta: "Análisis", href: "/analisis", icono: IconoAnalisis },
+      { etiqueta: "Contenido", href: "/contenido", icono: IconoTexto },
       { etiqueta: "Exportación", href: "/exportacion", icono: IconoExportacion },
     ],
   },
@@ -113,7 +117,7 @@ export function Cabecera({ compacto, onAlternarCompacto, movilAbierto, onCerrarM
               const activo = href === "/" ? ruta === "/" : ruta?.startsWith(href) === true;
               // Análisis y Exportación abren el video que ya se está viendo, si la ruta lo indica.
               const destino =
-                (href === "/analisis" || href === "/exportacion") && contexto.proyectoId !== null && contexto.videoId !== null
+                (href === "/analisis" || href === "/exportacion" || href === "/procesamiento" || href === "/contenido") && contexto.proyectoId !== null && contexto.videoId !== null
                   ? `${href}?proyecto=${contexto.proyectoId}&video=${contexto.videoId}`
                   : href;
               const conSubmenu = href === "/proyectos" && contexto.enlacesProyecto.length > 0;

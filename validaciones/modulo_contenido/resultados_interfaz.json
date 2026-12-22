@@ -1,0 +1,195 @@
+{
+  "pruebas": [
+    {
+      "nombre": "Menú: 'Contenido' visible en la sección Producción",
+      "ok": true,
+      "menu": [
+        [
+          "Inicio",
+          "/"
+        ],
+        [
+          "Proyectos",
+          "/proyectos"
+        ],
+        [
+          "Biblioteca",
+          "/biblioteca"
+        ],
+        [
+          "Procesamiento",
+          "/procesamiento"
+        ],
+        [
+          "Análisis",
+          "/analisis"
+        ],
+        [
+          "Contenido",
+          "/contenido"
+        ],
+        [
+          "Exportación",
+          "/exportacion"
+        ]
+      ]
+    },
+    {
+      "nombre": "Menú: el clic en 'Contenido' abre el video que se estaba viendo",
+      "ok": true,
+      "url": "?proyecto=7&video=13"
+    },
+    {
+      "nombre": "Barra de pasos: '6. Contenido' es un enlace al módulo",
+      "ok": true,
+      "chip": [
+        [
+          "1. Importado: Listo. El video está en el proyecto.",
+          "/proyectos/7"
+        ],
+        [
+          "2. Análisis: Listo. Audio y video analizados.",
+          "/procesamiento?proyecto=7&video=13"
+        ],
+        [
+          "3. Candidatos: Listo. 10 candidatos propuestos.",
+          "/analisis?proyecto=7&video=13"
+        ],
+        [
+          "4. Revisión: Listo. 3 aceptados, 7 descartados, 0 pendientes.",
+          "/proyectos/7/videos/13/revision"
+        ],
+        [
+          "5. Edición: Listo (opcional). 1 de 3 aceptados con límites ajustados. Es opcional.",
+          "/proyectos/7/videos/13/revision"
+        ],
+        [
+          "6. Contenido: En curso. 1 de 3 aceptados con texto.",
+          "/contenido?proyecto=7&video=13"
+        ],
+        [
+          "7. Exportación: Listo. 3 de 3 aceptados exportados con sus límites actuales.",
+          "/exportacion?proyecto=7&video=13"
+        ],
+        [
+          "8. Paquete: Pendiente. Aún no hay un ZIP generado.",
+          "/exportacion?proyecto=7&video=13"
+        ]
+      ]
+    },
+    {
+      "nombre": "Barra de pasos: el clic abre el módulo Contenido",
+      "ok": true
+    },
+    {
+      "nombre": "Lista: un elemento por clip aceptado",
+      "ok": true,
+      "pantalla": [
+        27,
+        28,
+        33
+      ],
+      "api": [
+        27,
+        28,
+        33
+      ]
+    },
+    {
+      "nombre": "Lista: abre solo el primer clip sin preparar",
+      "ok": true,
+      "elegido": 28,
+      "esperado": 28
+    },
+    {
+      "nombre": "Lista: contador 'N de M listos' = backend",
+      "ok": true
+    },
+    {
+      "nombre": "Editor: el panel empieza dentro de la primera pantalla (1366x768)",
+      "ok": true,
+      "top": 306,
+      "alto": 768,
+      "titulo": "Preparar publicación · clip #28 · 9:22",
+      "generar": {
+        "texto": "Generar contenido",
+        "deshabilitado": false
+      }
+    },
+    {
+      "nombre": "Editor: el botón 'Generar contenido' existe y está habilitado",
+      "ok": true,
+      "generar": {
+        "texto": "Generar contenido",
+        "deshabilitado": false
+      }
+    },
+    {
+      "nombre": "Editor: el título dice qué clip es",
+      "ok": true,
+      "titulo": "Preparar publicación · clip #28 · 9:22"
+    },
+    {
+      "nombre": "Elegir otro clip cambia el editor y la URL",
+      "ok": true
+    },
+    {
+      "nombre": "Al actualizar el navegador vuelve al mismo clip",
+      "ok": true
+    },
+    {
+      "nombre": "Exportación: 'Preparar contenido' lleva al clip en el módulo",
+      "ok": true,
+      "hrefs": [
+        "/contenido?proyecto=7&video=13&clip=27",
+        "/contenido?proyecto=7&video=13&clip=28",
+        "/contenido?proyecto=7&video=13&clip=33"
+      ]
+    },
+    {
+      "nombre": "Proyecto: la siguiente acción no es preparar contenido (no aplica)",
+      "ok": true,
+      "codigo": "archivo_no_disponible"
+    },
+    {
+      "nombre": "Video sin clips aceptados: estado vacío con enlace a revisar",
+      "ok": true
+    },
+    {
+      "nombre": "1920x1080: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 1905,
+      "fuera": []
+    },
+    {
+      "nombre": "1024x768: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 1009,
+      "fuera": []
+    },
+    {
+      "nombre": "390x844: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 390,
+      "fuera": []
+    },
+    {
+      "nombre": "Solo lectura: ningún POST que escriba (solo vistas previas del ZIP)",
+      "ok": true,
+      "escrituras": [],
+      "previas": 2
+    },
+    {
+      "nombre": "Sin excepciones en la consola",
+      "ok": true,
+      "excepciones": []
+    },
+    {
+      "nombre": "Sin respuestas HTTP >= 400",
+      "ok": true,
+      "red": []
+    }
+  ],
+  "excepciones": [],
+  "red_http": []
+}

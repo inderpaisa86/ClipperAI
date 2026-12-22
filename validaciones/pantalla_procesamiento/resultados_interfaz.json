@@ -1,0 +1,566 @@
+{
+  "pruebas": [
+    {
+      "nombre": "A. Sin videos: estado vacío con acción",
+      "ok": true,
+      "texto": "ProcesamientoTodavía no hay videos importados. Importe un video y ClipperAI analizará su audio y su imagen para proponer"
+    },
+    {
+      "nombre": "B. Sin procesar: situación 'Sin iniciar' y formulario para empezar",
+      "ok": true,
+      "s": "Sin iniciar",
+      "ahora": "Este video todavía no se ha procesado."
+    },
+    {
+      "nombre": "B. Sin procesar: etapas opcionales como 'No solicitada', obligatorias 'Pendiente'",
+      "ok": true,
+      "etapas": {
+        "audio": {
+          "texto": "Pendiente",
+          "barra": false,
+          "indeterminada": false
+        },
+        "video": {
+          "texto": "Pendiente",
+          "barra": false,
+          "indeterminada": false
+        },
+        "seleccion": {
+          "texto": "Pendiente",
+          "barra": false,
+          "indeterminada": false
+        },
+        "contexto_visual": {
+          "texto": "No solicitada",
+          "barra": false,
+          "indeterminada": false
+        },
+        "transcripcion": {
+          "texto": "No solicitada",
+          "barra": false,
+          "indeterminada": false
+        },
+        "finalizacion": {
+          "texto": "Pendiente",
+          "barra": false,
+          "indeterminada": false
+        }
+      }
+    },
+    {
+      "nombre": "B. Sin procesar: ningún porcentaje ni barra inventados",
+      "ok": true
+    },
+    {
+      "nombre": "B. Duración del video mostrada",
+      "ok": true
+    },
+    {
+      "nombre": "C. Al iniciar el análisis se abre la pantalla de procesamiento",
+      "ok": true
+    },
+    {
+      "nombre": "C. Recuperación tras actualizar el navegador a mitad del proceso",
+      "ok": true,
+      "antes": {
+        "audio": "En proceso",
+        "video": "En cola",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "despues": {
+        "audio": "En proceso",
+        "video": "En cola",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      }
+    },
+    {
+      "nombre": "C. Volver al módulo por el menú recupera el mismo video en curso",
+      "ok": true
+    },
+    {
+      "nombre": "C. Estados de la pantalla = estados reales del backend en cada muestra",
+      "ok": true,
+      "muestras": 26,
+      "incoherencias": []
+    },
+    {
+      "nombre": "C. Se observó 'En cola' y 'En proceso' en etapas reales",
+      "ok": true,
+      "estadosVistos": [
+        "audio:Completada",
+        "audio:En proceso",
+        "contexto_visual:Completada",
+        "contexto_visual:En cola",
+        "contexto_visual:En proceso",
+        "seleccion:Completada",
+        "seleccion:En cola",
+        "transcripcion:En cola",
+        "transcripcion:En proceso",
+        "transcripcion:Error",
+        "video:Completada",
+        "video:En cola",
+        "video:En proceso"
+      ]
+    },
+    {
+      "nombre": "C. El tiempo transcurrido avanza con el reloj",
+      "ok": true,
+      "primero": "0:00",
+      "despues": "0:04"
+    },
+    {
+      "nombre": "C. El análisis real terminó (obligatorias completas)",
+      "ok": true,
+      "situacion": "completado_avisos",
+      "segundos": 52
+    },
+    {
+      "nombre": "C (REAL). Error de una etapa opcional (transcripcion): se informa con su motivo y no invalida el análisis",
+      "ok": true,
+      "detalle": "ErrorTranscripcion: No se detectó voz en el intervalo. No se generó archivo de subtítulos.",
+      "caja": "Una etapa opcional no se completóTranscripción: ErrorTranscripcion: No se detectó voz en el intervalo. No se generó archivo de subtítulos.Los candidatos ya se pueden revisar: la etapa opcional solo añ"
+    },
+    {
+      "nombre": "D. Etapas obligatorias y contexto visual completadas en el backend",
+      "ok": true,
+      "etapas": {
+        "audio": "completado",
+        "video": "completado",
+        "contexto_visual": "completado",
+        "transcripcion": "error",
+        "seleccion": "completado"
+      }
+    },
+    {
+      "nombre": "D. Resumen final con el número real de candidatos",
+      "ok": true,
+      "texto": "Análisis finalizado2 candidatos detectados, 0 recomendados, en 42 s.Ver el análisisAbrir la biblioteca",
+      "detectados": 2
+    },
+    {
+      "nombre": "D. Enlaces a Análisis y Biblioteca",
+      "ok": true,
+      "enlaces": [
+        "/analisis?proyecto=1&video=1",
+        "/biblioteca?proyecto=1&video=1"
+      ]
+    },
+    {
+      "nombre": "D. Terminado: ya no consulta ni muestra reloj en vivo",
+      "ok": true
+    },
+    {
+      "nombre": "D. 'Ver el análisis' abre Análisis del mismo video",
+      "ok": true
+    },
+    {
+      "nombre": "E. Al volver a un análisis terminado se muestra su resumen",
+      "ok": true
+    },
+    {
+      "nombre": "F (SIMULADO). Error: dice la etapa y el motivo",
+      "ok": true,
+      "texto": "Algo fallóAnálisis de video: SIMULADO: el análisis de video no terminó.Transcripción: ErrorTranscripcion: No se detectó voz en el intervalo. No se generó archiv"
+    },
+    {
+      "nombre": "F (SIMULADO). Error: situación 'Con error' y etapa en rojo",
+      "ok": true
+    },
+    {
+      "nombre": "F (SIMULADO). Error: no se reinició nada solo",
+      "ok": true,
+      "posts": 0
+    },
+    {
+      "nombre": "F (SIMULADO). Reintentar usa el endpoint existente (una sola petición POST de producción)",
+      "ok": true,
+      "posts": 1
+    },
+    {
+      "nombre": "G (SIMULADO). Etapa en proceso sin porcentaje: barra indeterminada, sin cifra",
+      "ok": true
+    },
+    {
+      "nombre": "G (SIMULADO). Sin conexión: avisa que el trabajo sigue en el servidor",
+      "ok": true
+    },
+    {
+      "nombre": "G (SIMULADO). Al volver la conexión el aviso desaparece y el estado se recupera",
+      "ok": true
+    },
+    {
+      "nombre": "H. 1920x1080: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 1905,
+      "fuera": []
+    },
+    {
+      "nombre": "H. 1366x768: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 1351,
+      "fuera": []
+    },
+    {
+      "nombre": "H. 1024x768: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 1009,
+      "fuera": []
+    },
+    {
+      "nombre": "H. 390x844: sin desbordamiento horizontal",
+      "ok": true,
+      "scroll": 390,
+      "fuera": []
+    },
+    {
+      "nombre": "I. Análisis sigue cargando",
+      "ok": true
+    },
+    {
+      "nombre": "I. Exportación sigue cargando",
+      "ok": true
+    },
+    {
+      "nombre": "I. Biblioteca sigue cargando",
+      "ok": true
+    },
+    {
+      "nombre": "I. Proyecto sigue cargando",
+      "ok": true
+    },
+    {
+      "nombre": "I. Revisión sigue cargando",
+      "ok": true
+    },
+    {
+      "nombre": "Sin excepciones en la consola del navegador",
+      "ok": true,
+      "excepciones": []
+    },
+    {
+      "nombre": "Sin respuestas HTTP >= 400 de la API (fuera de las pruebas simuladas)",
+      "ok": true,
+      "red_http": []
+    }
+  ],
+  "excepciones": [],
+  "red_http": [],
+  "muestras": [
+    {
+      "s": 0,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "En proceso",
+        "video": "En cola",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:00"
+    },
+    {
+      "s": 5,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:04"
+    },
+    {
+      "s": 7,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:06"
+    },
+    {
+      "s": 9,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 10 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:08"
+    },
+    {
+      "s": 11,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 21 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:10"
+    },
+    {
+      "s": 13,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 31 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:12"
+    },
+    {
+      "s": 15,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 42 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:14"
+    },
+    {
+      "s": 17,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 52 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:16"
+    },
+    {
+      "s": 19,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 63 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:18"
+    },
+    {
+      "s": 21,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "En proceso · 73 %",
+        "seleccion": "En cola",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:20"
+    },
+    {
+      "s": 23,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "En proceso",
+        "contexto_visual": "En cola",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:22"
+    },
+    {
+      "s": 25,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:24"
+    },
+    {
+      "s": 27,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:26"
+    },
+    {
+      "s": 29,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:28"
+    },
+    {
+      "s": 31,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:30"
+    },
+    {
+      "s": 32,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:32"
+    },
+    {
+      "s": 34,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:34"
+    },
+    {
+      "s": 36,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:36"
+    },
+    {
+      "s": 38,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso · 62 %",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:38"
+    },
+    {
+      "s": 40,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso · 62 %",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:39"
+    },
+    {
+      "s": 42,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso · 62 %",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:41"
+    },
+    {
+      "s": 44,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso · 62 %",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:43"
+    },
+    {
+      "s": 46,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "En proceso · 62 %",
+        "transcripcion": "En cola"
+      },
+      "transcurrido": "0:45"
+    },
+    {
+      "s": 48,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "Completada",
+        "transcripcion": "En proceso"
+      },
+      "transcurrido": "0:47"
+    },
+    {
+      "s": 50,
+      "situacion": "procesando",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "Completada",
+        "transcripcion": "En proceso · 5 %"
+      },
+      "transcurrido": "0:49"
+    },
+    {
+      "s": 52,
+      "situacion": "completado_avisos",
+      "etapas": {
+        "audio": "Completada",
+        "video": "Completada",
+        "seleccion": "Completada",
+        "contexto_visual": "Completada",
+        "transcripcion": "Error"
+      },
+      "transcurrido": "42 s"
+    }
+  ]
+}

@@ -41,8 +41,9 @@ export function interpretarRuta(ruta: string | null): ContextoRuta {
   if (segmentos[0] === "biblioteca") {
     return { ...vacio, migas: [{ etiqueta: "Inicio", href: "/" }, { etiqueta: "Biblioteca de clips", href: null }] };
   }
-  if (segmentos[0] === "analisis" || segmentos[0] === "exportacion") {
-    const etiqueta = segmentos[0] === "analisis" ? "Análisis" : "Exportación";
+  const MODULOS: Record<string, string> = { analisis: "Análisis", exportacion: "Exportación", procesamiento: "Procesamiento", contenido: "Contenido" };
+  if (MODULOS[segmentos[0]] !== undefined) {
+    const etiqueta = MODULOS[segmentos[0]];
     return { ...vacio, migas: [{ etiqueta: "Inicio", href: "/" }, { etiqueta, href: null }] };
   }
   if (segmentos[0] !== "proyectos") {

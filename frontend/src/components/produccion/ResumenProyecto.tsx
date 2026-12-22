@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { EtapasProduccion } from "@/components/produccion/EtapasProduccion";
@@ -47,6 +48,7 @@ function resumirPasos(nombre: string, pasos: PasoProcesamiento[]): string {
 
 /** Estado de producción de todos los videos del proyecto, con la siguiente acción de cada uno (D-105). */
 export function ResumenProyecto({ proyectoId, version }: Props) {
+  const router = useRouter();
   const [datos, setDatos] = useState<RespuestaProduccion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [perfiles, setPerfiles] = useState<PerfilDisponible[]>([]);
@@ -112,6 +114,8 @@ export function ResumenProyecto({ proyectoId, version }: Props) {
         }
       }
       setMensajes(resumen);
+      // Un solo video: se pasa a la pantalla de procesamiento para seguirlo en vivo.
+      if (ids.length === 1 && quien !== "todos") router.push(`/procesamiento?proyecto=${proyectoId}&video=${ids[0]}`);
     } finally {
       setProcesando(null);
       setRefresco((n) => n + 1);
@@ -212,6 +216,11 @@ export function ResumenProyecto({ proyectoId, version }: Props) {
                   {video.conteos.detectados} detectados · {video.conteos.recomendados} recomendados ·{" "}
                   {video.conteos.aceptados} aceptados · {video.conteos.exportados} exportados
                 </span>
+                {video.en_curso.length > 0 && (
+                  <Link className="boton pequeno" href={`/procesamiento?proyecto=${proyectoId}&video=${video.id}`}>
+                    Ver procesamiento
+                  </Link>
+                )}
                 <button
                   type="button"
                   className="boton secundario pequeno"

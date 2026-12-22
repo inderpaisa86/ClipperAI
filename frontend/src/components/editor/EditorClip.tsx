@@ -421,7 +421,7 @@ export function EditorClip({ proyectoId, videoId, candidatoId }: Props) {
   return (
     <section className="tarjeta" aria-labelledby="titulo-editor">
       {cabecera}
-      <FlujoPublicacion videoId={videoId} refresco={refrescoFlujo} compacto />
+      <FlujoPublicacion videoId={videoId} proyectoId={proyectoId} refresco={refrescoFlujo} compacto />
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
       {mensaje !== null && <p className="texto-secundario" role="status">{mensaje}</p>}

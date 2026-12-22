@@ -16,6 +16,8 @@ export type EtapaAnalisis = {
   opcional: boolean;
   /** Solo si el backend informa un progreso real para la etapa en curso. */
   progreso: number | null;
+  /** En curso pero esperando su turno en la cola: todavía no se ejecuta. */
+  enCola: boolean;
   /** Segundos que tardó la etapa, si hay un dato guardado. */
   segundos: number | null;
 };
@@ -70,6 +72,7 @@ export function etapasDeAnalisis({ video, analisis, segundosContexto }: DatosEta
       fecha: e?.fecha ?? null,
       opcional: e?.opcional ?? false,
       progreso: e?.estado === "en_progreso" ? (e.progreso ?? null) : null,
+      enCola: e?.estado === "en_progreso" && e.en_cola === true,
       segundos,
     };
   };
@@ -83,29 +86,34 @@ export function etapasDeAnalisis({ video, analisis, segundosContexto }: DatosEta
   ];
 
   const obligatorias = etapas.filter((e) => !e.opcional);
-  const hayError = etapas.some((e) => e.estado === "error");
+  // Una etapa opcional que falla (por ejemplo, transcripción sin voz) no invalida el análisis: se avisa aparte.
+  const hayError = obligatorias.some((e) => e.estado === "error");
   const algoEnCurso = etapas.some((e) => e.estado === "en_progreso");
   const obligatoriasListas = obligatorias.every((e) => e.estado === "completado");
   let estado: EstadoEtapa = "no_iniciado";
   let detalle = "Se completa cuando terminan las etapas obligatorias.";
   if (hayError) {
     estado = "error";
-    detalle = "Alguna etapa terminó con error.";
+    detalle = "Una etapa obligatoria terminó con error.";
   } else if (obligatoriasListas && !algoEnCurso) {
     estado = "completado";
-    detalle = "Las etapas obligatorias terminaron.";
+    detalle = etapas.some((e) => e.opcional && e.estado === "error")
+      ? "Las etapas obligatorias terminaron. Alguna opcional falló."
+      : "Las etapas obligatorias terminaron.";
   }
-  etapas.push({ id: "finalizacion", titulo: TITULOS.finalizacion, estado, detalle, fecha: null, opcional: false, progreso: null, segundos: null });
+  etapas.push({ id: "finalizacion", titulo: TITULOS.finalizacion, estado, detalle, fecha: null, opcional: false, progreso: null, enCola: false, segundos: null });
   return etapas;
 }
 
 export type EstadoGeneral = { etiqueta: string; clase: "ok" | "aviso" | "error" | "neutral" };
 
 export function estadoGeneral(etapas: readonly EtapaAnalisis[]): EstadoGeneral {
-  if (etapas.some((e) => e.estado === "error")) return { etiqueta: "Con error", clase: "error" };
+  if (etapas.some((e) => !e.opcional && e.estado === "error")) return { etiqueta: "Con error", clase: "error" };
   if (etapas.some((e) => e.estado === "en_progreso")) return { etiqueta: "Procesando", clase: "aviso" };
   const final = etapas.find((e) => e.id === "finalizacion");
-  if (final?.estado === "completado") return { etiqueta: "Completo", clase: "ok" };
+  if (final?.estado === "completado") {
+    return etapas.some((e) => e.estado === "error") ? { etiqueta: "Completo con avisos", clase: "aviso" } : { etiqueta: "Completo", clase: "ok" };
+  }
   if (etapas.every((e) => e.estado === "no_iniciado" || e.estado === "no_disponible")) return { etiqueta: "Sin analizar", clase: "neutral" };
   return { etiqueta: "Incompleto", clase: "aviso" };
 }

@@ -61,6 +61,7 @@ def _etapa(
     opcional: bool = False,
     resultado: bool | None = None,
     progreso: int | None = None,
+    en_cola: bool = False,
 ) -> dict[str, Any]:
     return {
         "id": id_,
@@ -72,6 +73,8 @@ def _etapa(
         # Hay un resultado utilizable, aunque se esté calculando otro (por ejemplo, un contexto visual repetido).
         "resultado": estado == COMPLETADO if resultado is None else resultado,
         "progreso": progreso,
+        # Solo tiene sentido con "en_progreso": True si el trabajo espera en la cola y todavía no se ejecuta.
+        "en_cola": en_cola,
     }
 
 
@@ -91,6 +94,11 @@ def _trabajo(conexion: sqlite3.Connection, trabajo_id: int | None) -> sqlite3.Ro
     return None if trabajo_id is None else trabajos_repositorio.obtener(conexion, int(trabajo_id))
 
 
+def _en_espera(trabajo: sqlite3.Row | None) -> bool:
+    """El trabajo está en la cola y todavía no se ejecuta."""
+    return trabajo is not None and trabajo["estado"] == "en_cola"
+
+
 def _en_curso(trabajo: sqlite3.Row | None, progreso_propio: int, que: str) -> tuple[str, int]:
     """Detalle y avance de una etapa en curso. Algunos módulos no actualizan su propio avance durante el trabajo; la
     cola sí, así que se usa el mayor de los dos."""
@@ -107,8 +115,9 @@ def _etapa_analizador(conexion: sqlite3.Connection, fila: Any, video_id: int, id
         return _etapa(id_, titulo, COMPLETADO, f"{que.capitalize()} analizado.", fila.actualizado)
     if fila.estado == "en_curso":
         crudo = analisis_repositorio.obtener_analisis(conexion, video_id, id_)
-        detalle, progreso = _en_curso(_trabajo(conexion, crudo["trabajo_id"] if crudo else None), 0, f"Analizando {que}")
-        return _etapa(id_, titulo, EN_PROGRESO, detalle, fila.actualizado, progreso=progreso)
+        trabajo = _trabajo(conexion, crudo["trabajo_id"] if crudo else None)
+        detalle, progreso = _en_curso(trabajo, 0, f"Analizando {que}")
+        return _etapa(id_, titulo, EN_PROGRESO, detalle, fila.actualizado, progreso=progreso, en_cola=_en_espera(trabajo))
     return _etapa(id_, titulo, ERROR, fila.error or f"El análisis de {que} no terminó.", fila.actualizado)
 
 
@@ -118,9 +127,10 @@ def _etapa_contexto(conexion: sqlite3.Connection, video_id: int) -> dict[str, An
     completado = repositorio_contexto.completado_de_video(conexion, video_id)
     hay = completado is not None
     if ultimo is not None and ultimo["estado"] in ESTADOS_CONTEXTO_ACTIVOS:
-        detalle, progreso = _en_curso(_trabajo(conexion, ultimo["trabajo_id"]), int(ultimo["progreso"]), "Analizando la imagen")
+        trabajo = _trabajo(conexion, ultimo["trabajo_id"])
+        detalle, progreso = _en_curso(trabajo, int(ultimo["progreso"]), "Analizando la imagen")
         return _etapa("contexto_visual", titulo, EN_PROGRESO, detalle, ultimo["actualizado"], opcional=True,
-                      resultado=hay, progreso=progreso)
+                      resultado=hay, progreso=progreso, en_cola=_en_espera(trabajo))
     if hay:
         return _etapa("contexto_visual", titulo, COMPLETADO, "Gameplay, menús y pantallas de carga identificados.",
                       completado["actualizado"], opcional=True)
@@ -142,9 +152,10 @@ def _etapa_transcripcion(conexion: sqlite3.Connection, video_id: int, duracion_m
     completadas = repositorio_transcripcion.completadas_de_video(conexion, video_id)
     completa = next((f for f in completadas if transcripcion_completa(f, duracion_ms)), None)
     if activa is not None:
-        detalle, progreso = _en_curso(_trabajo(conexion, activa["trabajo_id"]), int(activa["progreso"]), "Transcribiendo")
+        trabajo = _trabajo(conexion, activa["trabajo_id"])
+        detalle, progreso = _en_curso(trabajo, int(activa["progreso"]), "Transcribiendo")
         return _etapa("transcripcion", titulo, EN_PROGRESO, detalle, activa["actualizado"], opcional=True,
-                      resultado=bool(completadas), progreso=progreso)
+                      resultado=bool(completadas), progreso=progreso, en_cola=_en_espera(trabajo))
     if completa is not None:
         return _etapa("transcripcion", titulo, COMPLETADO, "Hay subtítulos y textos con contexto.",
                       completa["actualizado"], opcional=True)
@@ -175,7 +186,8 @@ def _etapa_seleccion(
             detalle = "En cola: empieza cuando terminen los trabajos anteriores."
         else:
             detalle = "En cola: se buscarán candidatos al terminar el análisis."
-        return _etapa("seleccion", titulo, EN_PROGRESO, detalle, activo["actualizado"], resultado=hay)
+        return _etapa("seleccion", titulo, EN_PROGRESO, detalle, activo["actualizado"], resultado=hay,
+                      en_cola=activo["estado"] != "ejecutando")
     ultimo_trabajo = trabajos_gen[0] if trabajos_gen else None
     ultimo_con_generacion = max((int(g["trabajo_id"]) for g in generaciones if g["trabajo_id"] is not None), default=0)
     if (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { listarAnalisis } from "@/lib/api/inicio";
@@ -19,7 +20,32 @@ type Props = {
   refresco?: number;
   /** Barra de una línea con los detalles plegados. Sin ella se muestran las ocho tarjetas. */
   compacto?: boolean;
+  /** Con el proyecto, cada paso de la barra compacta es un enlace a la pantalla donde se hace. */
+  proyectoId?: number;
 };
+
+/** Pantalla donde se trabaja cada paso. Null si no tiene una propia. */
+function urlDelPaso(id: string, proyectoId: number, videoId: number): string | null {
+  const q = `proyecto=${proyectoId}&video=${videoId}`;
+  switch (id) {
+    case "importado":
+      return `/proyectos/${proyectoId}`;
+    case "analisis":
+      return `/procesamiento?${q}`;
+    case "candidatos":
+      return `/analisis?${q}`;
+    case "revision":
+    case "edicion":
+      return `/proyectos/${proyectoId}/videos/${videoId}/revision`;
+    case "contenido":
+      return `/contenido?${q}`;
+    case "exportacion":
+    case "paquete":
+      return `/exportacion?${q}`;
+    default:
+      return null;
+  }
+}
 
 async function cargarDatos(videoId: number): Promise<DatosFlujo> {
   const [analisis, generaciones, exportaciones, paquetes] = await Promise.all([
@@ -33,7 +59,7 @@ async function cargarDatos(videoId: number): Promise<DatosFlujo> {
 }
 
 /** Los ocho pasos del flujo del video, calculados con los datos reales del backend. */
-export function FlujoPublicacion({ videoId, refresco = 0, compacto = false }: Props) {
+export function FlujoPublicacion({ videoId, refresco = 0, compacto = false, proyectoId }: Props) {
   const [datos, setDatos] = useState<DatosFlujo | null>(null);
   const [detallesAbiertos, setDetallesAbiertos] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,23 +126,32 @@ export function FlujoPublicacion({ videoId, refresco = 0, compacto = false }: Pr
       <section aria-label="Flujo de publicación" className="flujo-compacto">
         <div className="flujo-barra">
           <ol className="flujo-chips">
-            {pasos.map((paso, indice) => (
-              <li
-                key={paso.id}
-                className="flujo-chip"
-                data-estado={paso.estado}
-                title={`${paso.titulo}: ${ETIQUETA_ESTADO[paso.estado]}${paso.opcional ? " (opcional)" : ""}. ${paso.detalle}`}
-              >
-                <span className="flujo-chip-punto" aria-hidden="true" />
-                <span>
-                  {indice + 1}. {paso.corto}
-                </span>
-                <span className="sr-only">
-                  : {ETIQUETA_ESTADO[paso.estado]}
-                  {paso.opcional ? " (opcional)" : ""}. {paso.detalle}
-                </span>
-              </li>
-            ))}
+            {pasos.map((paso, indice) => {
+              const url = proyectoId !== undefined ? urlDelPaso(paso.id, proyectoId, videoId) : null;
+              const contenido = (
+                <>
+                  <span className="flujo-chip-punto" aria-hidden="true" />
+                  <span>
+                    {indice + 1}. {paso.corto}
+                  </span>
+                  <span className="sr-only">
+                    : {ETIQUETA_ESTADO[paso.estado]}
+                    {paso.opcional ? " (opcional)" : ""}. {paso.detalle}
+                  </span>
+                </>
+              );
+              return (
+                <li
+                  key={paso.id}
+                  className="flujo-chip"
+                  data-estado={paso.estado}
+                  data-enlace={url !== null ? "true" : undefined}
+                  title={`${paso.titulo}: ${ETIQUETA_ESTADO[paso.estado]}${paso.opcional ? " (opcional)" : ""}. ${paso.detalle}`}
+                >
+                  {url !== null ? <Link href={url} className="flujo-chip-enlace">{contenido}</Link> : contenido}
+                </li>
+              );
+            })}
           </ol>
           <button
             className="boton secundario pequeno"

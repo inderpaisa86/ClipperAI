@@ -70,6 +70,9 @@ def test_procesar_encola_en_orden_no_duplica_y_termina_en_segundo_plano(cliente,
     assert en_cola["siguiente_accion"]["codigo"] == "esperar_candidatos"
     # Nada corre todavía (el worker está apagado en las pruebas): cada etapa dice que espera su turno.
     assert all(e["detalle"].startswith("En cola") for e in en_cola["etapas"] if e["estado"] == "en_progreso")
+    # La bandera `en_cola` dice lo mismo sin depender del texto: solo las etapas en progreso que esperan su turno.
+    assert all(e["en_cola"] for e in en_cola["etapas"] if e["estado"] == "en_progreso")
+    assert not any(e["en_cola"] for e in en_cola["etapas"] if e["estado"] != "en_progreso")
 
     antes = _trabajos(configuracion)
     segunda = {p["paso"]: p for p in cliente.post(f"{API}/videos/{video}/produccion", json={"perfil_id": "gaming"}).json()["pasos"]}

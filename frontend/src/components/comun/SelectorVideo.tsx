@@ -8,7 +8,7 @@ import type { Proyecto, Video } from "@/lib/api/tipos";
 import { listarVideos } from "@/lib/api/videos";
 
 type Props = {
-  modulo: "analisis" | "exportacion";
+  modulo: "analisis" | "exportacion" | "procesamiento" | "contenido";
   proyectoId: number;
   videoId: number;
 };

@@ -59,6 +59,11 @@ export function urlDeAccion(accion: AccionSiguiente, proyectoId: number, videoId
     case "revision":
       return `${video}/revision`;
     case "editor":
+      // Preparar textos tiene su propia pantalla; el resto de acciones del editor siguen yendo al editor.
+      if (accion.codigo === "preparar_contenido") {
+        const clip = accion.candidato_id !== null ? `&clip=${accion.candidato_id}` : "";
+        return `/contenido?proyecto=${proyectoId}&video=${videoId}${clip}`;
+      }
       return accion.candidato_id !== null ? `${video}/editor?candidato=${accion.candidato_id}` : `${video}/revision`;
     case "exportacion":
       return `${video}/exportacion`;

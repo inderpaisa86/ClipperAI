@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { PanelContenido } from "@/components/contenido/PanelContenido";
 import { SelectorVideo } from "@/components/comun/SelectorVideo";
 import { HistorialExportaciones } from "@/components/exportacion/HistorialExportaciones";
 import { PaquetePublicacion } from "@/components/exportacion/PaquetePublicacion";
@@ -60,7 +59,6 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [contenidoAbierto, setContenidoAbierto] = useState<ClipBiblioteca | null>(null);
 
   // --- Carga inicial: video y clips aceptados (los únicos exportables) -----------------------------
   useEffect(() => {
@@ -202,7 +200,7 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
         <SelectorVideo modulo="exportacion" proyectoId={proyectoId} videoId={videoId} />
       </header>
 
-      <FlujoPublicacion videoId={videoId} compacto refresco={resumen.completadas + resumen.paquetes} />
+      <FlujoPublicacion videoId={videoId} proyectoId={proyectoId} compacto refresco={resumen.completadas + resumen.paquetes} />
 
       {error !== null && <p className="mensaje-error" role="alert">{error}</p>}
       {mensaje !== null && <p className="texto-secundario" role="status">{mensaje}</p>}
@@ -359,14 +357,9 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
                     </div>
                     <div className="candidato-acciones">
                       <Link className="boton secundario pequeno" href={rutas.editor}>Editar</Link>
-                      <button
-                        className="boton secundario pequeno"
-                        type="button"
-                        aria-pressed={contenidoAbierto?.id === clip.id}
-                        onClick={() => setContenidoAbierto((actual) => (actual?.id === clip.id ? null : clip))}
-                      >
-                        Contenido
-                      </button>
+                      <Link className="boton secundario pequeno" href={`/contenido?proyecto=${proyectoId}&video=${videoId}&clip=${clip.id}`}>
+                        Preparar contenido
+                      </Link>
                     </div>
                   </li>
                 );
@@ -379,14 +372,6 @@ export function PanelExportacion({ proyectoId, videoId }: Props) {
               </p>
             )}
 
-            {contenidoAbierto !== null && (
-              <PanelContenido
-                key={contenidoAbierto.id}
-                candidatoId={contenidoAbierto.id}
-                etiqueta={formatearTiempoMs(contenidoAbierto.limites.inicio_ms)}
-                onCerrar={() => setContenidoAbierto(null)}
-              />
-            )}
           </>
         )}
       </section>
